@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
+
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -173,7 +174,7 @@ section h2{font-size:28px}
 <main id="top">
   <section class="intro" id="signin">
     <h1>Your year in music, as a battle deck</h1>
-    <p class="disclaimer"><b>Heads up:</b> Spotify doesn’t share Wrapped or play counts with other apps, so these cards are an estimate built from your top songs and artists. They may not match your Spotify Wrapped exactly.</p>
+    <p class="disclaimer"><b>Disclaimer:</b> These cards are estimated from your top songs and artists, so they may not match your Spotify Wrapped exactly.</p>
     <p>Sign in with Spotify and your own top artist, top song and top album become the cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
     <div class="signin">
       <button class="sso-btn" id="login" type="button">
@@ -394,7 +395,7 @@ async function loadSpotify(token, range){
     spotify_top_artists:(A.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     spotify_top_artists_6_months:(A2.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     deck_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${(score.get(a.id)||0).toFixed(2)})`)};
-  return {user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
+  return {uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
 }
 
 // ---------- data → cards ----------
@@ -472,11 +473,11 @@ function buildCards(d){
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
         ? [["top songs",`${theirs.length}/${tracks.length}`],["share",`${pct}%`],["best song",`#${theirs[0].rank}`]]
-        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],["runner-up",artists[1]?.name||"–"]],
+        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],["genre",genre?cap(genre):"–"]],
       flavor: theirs.length
         ? `${theirs.length} of your top ${tracks.length} songs are ${a.name}, so the playlist is basically a ${a.name} fan club with extra steps. Their best track sits at #${theirs[0].rank}, which is either loyalty or a hostage situation.`
         : `${a.name} isn't in your top 50 songs, so you're a fan of the artist, not the playlist. Respectfully, that's a Wrapped gap.`,
-      id:a.id,top1:(a.genres||[])[0]||"",runners:artists.slice(1,25).map(x=>({id:x.id,main:x.name,sub:(x.genres||[])[0]||""})),num:1,total:artists.length};
+      id:a.id,top1:(a.genres||[])[0]||"",runners:artists.slice(1,50).map(x=>({id:x.id,main:x.name,sub:(x.genres||[])[0]||""})),num:1,total:artists.length};
   }
   const t=tracks[0];
   if(t){
@@ -491,7 +492,7 @@ function buildCards(d){
       atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["rank",`#1/${tracks.length}`],t.duration_ms?["length",mmss(t.duration_ms)]:["released",y||"–"],[`by ${lead?.name||"artist"}`,same+1]],
       flavor:t.highlight||songQuips(tracks, d.climber)||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists, ${explicitPct}% explicit.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
-      id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,10).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
+      id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,50).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
   }
   const top=albumList[0];
   if(top){
@@ -515,7 +516,7 @@ function buildCards(d){
     out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",top.hits[0]?`#${top.hits[0].rank}`:"–"],["released",y||"–"]],
       flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
-      id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,10).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
+      id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
   }
   for(const c of Object.values(out)) c.range=rangeTxt;
   return {cards:out, stats:{tracks:tracks.length, artists:artists.length, releases:albumList.length}};
@@ -732,11 +733,22 @@ document.addEventListener("click", e=>{
   rerender();
 });
 // Pins: tap names in order to set your #1, #2, #3 for songs, artists and albums.
+// Your real Wrapped top 3. Applies only to the Spotify account whose id is set in uid, and only until you pin something yourself.
+const MY_WRAP={uid:"",artist:["BTS","Don Toliver","SAILORR"],track:["Good Flirts","Trunks","E85"],album:["OCTANE","ARIRANG","Finally Over It"]};
+function presetPicks(d){
+  const out={artist:[],track:[],album:[]};
+  if(!MY_WRAP.uid || d.uid!==MY_WRAP.uid) return out;
+  const all=d.allTracks||d.tracks||[];
+  out.artist=MY_WRAP.artist.map(n=>d.artists.find(a=>baseTitle(a.name)===baseTitle(n))?.id).filter(Boolean);
+  out.track=MY_WRAP.track.map(n=>all.find(t=>baseTitle(t.name)===baseTitle(n))?.id).filter(Boolean);
+  out.album=MY_WRAP.album.map(n=>{ const t=all.find(x=>x.album && baseTitle(x.album.name)===baseTitle(n)); return t?(t.album.artists?.[0]?.id||t.artists?.[0]?.id||"")+"|"+baseTitle(t.album.name):null; }).filter(Boolean);
+  return out;
+}
 function applyPicks(d){
-  const ex=d.extra||{};
+  const ex=d.extra||{}, pre=presetPicks(d), P=k=>(picks[k]&&picks[k].length)?picks[k]:pre[k];
   const pin=(arr,ids=[],extra=[],keepLen)=>{ const p=ids.map(id=>arr.find(x=>x.id===id)||extra.find(x=>x.id===id)).filter(Boolean);
     const out=[...p,...arr.filter(x=>!p.includes(x))]; return keepLen?out.slice(0,arr.length):out; };
-  return {...d, artists:pin(d.artists,picks.artist,ex.artist), tracks:pin(d.tracks,picks.track,ex.track,true), albumPick:picks.album||[], extraAlbums:ex.album||[]};
+  return {...d, artists:pin(d.artists,P("artist"),ex.artist), tracks:pin(d.tracks,P("track"),[...(ex.track||[]),...(d.allTracks||[])],true), albumPick:P("album")||[], extraAlbums:ex.album||[]};
 }
 
 function showDebug(){
