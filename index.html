@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
-
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -174,7 +173,7 @@ section h2{font-size:28px}
 <main id="top">
   <section class="intro" id="signin">
     <h1>Your year in music, as a battle deck</h1>
-    <p class="disclaimer"><b>Disclaimer:</b> These cards are estimated from your top songs and artists, so they may not match your Spotify Wrapped exactly.</p>
+    <p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrapped exactly.</p>
     <p>Sign in with Spotify and your own top artist, top song and top album become the cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
     <div class="signin">
       <button class="sso-btn" id="login" type="button">
@@ -198,6 +197,7 @@ section h2{font-size:28px}
         <span class="blabel" id="lbl-range">Time range</span>
         <div class="bgrp">
           <button type="button" data-r="long_term" aria-pressed="true">2026 (year)</button>
+          <button type="button" data-r="short_term" aria-pressed="false">Last 4 weeks</button>
           <button type="button" data-r="medium_term" aria-pressed="false">Last 6 months</button>
         </div>
       </div>
@@ -217,7 +217,6 @@ section h2{font-size:28px}
         <div class="bgrp swatches">
           <button type="button" data-bg="auto" aria-pressed="true" aria-label="Auto: top artist's type color"><i style="background:linear-gradient(135deg,#fdb9e9,#fff,#53a4cf)"></i>Auto</button>
           <button type="button" data-bg="#ffffff" aria-pressed="false"><i style="background:#ffffff"></i>White</button>
-          <button type="button" data-bg="transparent" aria-pressed="false"><i class="checker"></i>Transparent</button>
           <label class="custom"><input type="color" id="bg-custom" value="#ffe08a" aria-label="Custom background color"><span>Custom</span></label>
         </div>
       </div>
@@ -513,7 +512,7 @@ function buildCards(d){
     if(most && most.hits.length>1) facts.push(`Most-played album: ${most.al.name} with ${most.hits.length} songs.`);
     if(oldest && yr(oldest.al.release_date)<YEAR) facts.push(`Oldest favorite: ${oldest.al.name} (${yr(oldest.al.release_date)}).`);
     else if(singles) facts.push(`${singles} of them are singles.`);
-    out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
+    out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url, fit:"contain",
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",top.hits[0]?`#${top.hits[0].rank}`:"–"],["released",y||"–"]],
       flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
       id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
@@ -671,7 +670,7 @@ function prepIG(){ blobs={}; if(toPhotos) setTimeout(()=>getBlob("story:"+lastKi
 let canShareFiles=false;
 try{ canShareFiles=!!(navigator.canShare && navigator.canShare({files:[new File([new Blob()],"x.png",{type:"image/png"})]})); }catch{}
 const toPhotos = canShareFiles && matchMedia("(pointer:coarse)").matches;   // phones and tablets
-$("#open-dl").textContent = toPhotos ? "Save to Photos" : "Download deck";
+$("#open-dl").textContent = "Save photo";
 async function saveToPhotos(key, name, btn, fallback){
   const label=btn.textContent;
   try{
