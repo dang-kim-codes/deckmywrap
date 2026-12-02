@@ -7,13 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
-/*
-VOICE: simple personal site (dark navbar, plain headings) wrapping one loud collectible object
-IDEA: your top artist / track / album sold as a boxed three-card battle deck
-PICTURE: the deck box: type-coloured diagonal backdrop, centre card in front, ribbon, title bar
-COLOUR/TYPE: Pokédex UI greys (#313131, #616161, #f2f2f2), orange #ee6b2f, blue #30a7d7, and its type-tag colours; Rubik + Roboto Condensed
-LAYOUT: navbar → intro + sign-in → range tabs → deck box → runner-ups → type legend → footer
-*/
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -61,7 +54,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .bar{display:grid;gap:10px;margin-top:8px}
 .brow{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:start;gap:12px}
 .blabel{font:700 15px/40px Rubik,system-ui,sans-serif;color:var(--char)}
-.bar.demo [aria-labelledby=lbl-range],.bar.demo [aria-labelledby=lbl-bg],.bar.demo #open-dl,.bar.demo #share-ig{display:none!important}
+.bar.demo [aria-labelledby=lbl-bg],.bar.demo #open-dl{display:none!important}
 .bgrp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bar button{background:var(--tile);color:var(--grey);border-radius:999px;min-height:40px;font-size:15px}
 .bar button[aria-pressed=true]{background:var(--grey);color:#fff}
@@ -132,7 +125,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .cost{display:flex;gap:.6cqw}
 .atk h3{font:700 4.6cqw "Roboto Condensed",system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmg{font:800 5.4cqw Rubik,system-ui,sans-serif}
-.atk p{grid-column:1/-1;margin:.3cqw 0 0;font-size:3.1cqw;line-height:1.25;text-align:center}
+.atk p{grid-column:1/-1;margin:.2cqw 0 0;font-size:3cqw;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1cqw;border-top:.4cqw solid #2a2a2a;padding-top:1.3cqw;margin-top:auto}
 .stats div{font-size:2.6cqw;font-weight:700;background:linear-gradient(90deg,#d6dadd,#f5f6f7);border-radius:999px;padding:.5cqw 1.6cqw;display:flex;align-items:center;justify-content:space-between;gap:1cqw;white-space:nowrap}
 .stats .sk{overflow:hidden;text-overflow:ellipsis}.stats b{font:800 3cqw Rubik,system-ui,sans-serif}
@@ -196,25 +189,15 @@ section h2{font-size:28px}
       <button id="logout" type="button">Sign out</button>
     </div>
     <div class="bar" id="bar" hidden>
-      <div class="brow" role="group" aria-labelledby="lbl-range">
-        <span class="blabel" id="lbl-range">Time range</span>
-        <div class="bgrp">
-          <button data-r="short_term" aria-pressed="false">Last 4 weeks</button>
-          <button data-r="medium_term" aria-pressed="true">Last 6 months</button>
-          <button data-r="long_term" aria-pressed="false" id="yr-tab">2026</button>
-        </div>
-      </div>
       <div class="brow dl" role="group" aria-labelledby="lbl-layout">
         <span class="blabel" id="lbl-layout">Layout</span>
         <div class="bgrp">
           <div class="lay">
-            <button type="button" data-pv="strip" aria-pressed="true">Spotlight</button>
+            <button type="button" data-pv="strip" aria-pressed="true">Lined up</button>
             <button type="button" data-pv="portrait" aria-pressed="false">Stacked</button>
-            <button type="button" data-pv="even" aria-pressed="false">Same size</button>
             <button type="button" data-pv="fan" aria-pressed="false">Fanned</button>
           </div>
           <button type="button" class="dlbtn" id="open-dl">Download deck</button>
-          <button type="button" class="igbtn" id="share-ig">Share on IG</button>
         </div>
       </div>
       <div class="brow" role="group" aria-labelledby="lbl-bg">
@@ -412,10 +395,9 @@ function buildCards(d){
     const feats=theirs.filter(x=>x.t.artists?.[0]?.id!==a.id).length;
     const pct=tracks.length?Math.round(100*theirs.length/tracks.length):0;
     const s_=n=>n===1?"":"s";
-    const atks=theirs.slice(0,2).map(x=>({name:x.t.name,dmg:atkDmg(x.rank),cost:x.rank<=10?2:1,text:`#${x.rank} in your top songs · from ${x.t.album?.name||"a single"}${yr(x.t.album?.release_date)?` (${yr(x.t.album.release_date)})`:""}.`}));
-    while(atks.length<2) atks.push(atks.length===0
-      ? {name:genre?cap(genre)+" Wave":"Signature Sound",dmg:"01",cost:1,text:`Your #1 artist without a song in your top 50: you play the whole catalog.`}
-      : {name:"Deep Cut",dmg:p2(theirs.length),cost:1,text:`Only one of their songs reached your top 50; the rest of your plays are spread out.`});
+    const atks=artists.slice(0,3).map((x,i)=>{ const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
+      return {name:x.name,dmg:p2(i+1),cost:i===0?2:1,
+        text: songs.length ? `${songs.length} of your top ${tracks.length} song${s_(songs.length)} · best #${songs[0].k+1}` : ((x.genres||[])[0] ? cap(x.genres[0]) : "Played across their catalog")}; });
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
@@ -436,8 +418,7 @@ function buildCards(d){
     const ageTxt=diff===null?"":diff<0?`${-diff} year${diff<-1?"s":""} older than`:diff>0?`${diff} year${diff>1?"s":""} newer than`:"right at";
     out.track={kind:"track",stage:"Top Song",name:t.name,type,hp:YEAR,img:t.img||t.album?.images?.[0]?.url,
       strip:[(t.artists||[]).map(x=>x.name).join(", "),mmss(t.duration_ms),y].filter(Boolean).join(" · "),hl:!!t.highlight,
-      atks:[{name:"On Repeat",dmg:"01",cost:2,text:`Your #1 of ${tracks.length} songs, ${rangeTxt.toLowerCase()}.${t.explicit?" Explicit: hits harder.":""}`},
-            {name:t.album?.name||"B-Side",dmg:p2(t.track_number),cost:1,text:`Track ${t.track_number||"?"} of ${t.album?.total_tracks||"?"} on this ${kindName(t.album)}.${same>0?` ${same} more of ${lead.name}'s songs made your top 50.`:""}`}],
+      atks:tracks.slice(0,3).map((x,i)=>({name:x.name,dmg:p2(i+1),cost:i===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["rank",`#1/${tracks.length}`],t.duration_ms?["length",mmss(t.duration_ms)]:["released",y||"–"],[`by ${lead?.name||"artist"}`,same+1]],
       flavor:t.highlight||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists, ${explicitPct}% explicit.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
       id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,10).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
@@ -447,8 +428,8 @@ function buildCards(d){
     const al=top.al, lead=al.artists?.[0];
     const {type,genre}=typeFromGenres(genreMap[lead?.id],al.name);
     const y=yr(al.release_date), share=al.total_tracks?Math.round(100*top.hits.length/al.total_tracks):null;
-    const atks=top.hits.slice(0,2).map(h=>({name:h.t.name,dmg:atkDmg(h.rank),cost:h.rank<=10?2:1,text:`#${h.rank} in your top songs${h.t.duration_ms?` · ${mmss(h.t.duration_ms)}`:""}${h.t.explicit?" · explicit":""}.`}));
-    if(atks.length<2) atks.push({name:"Full Listen",dmg:p2(al.total_tracks),cost:1,text:`${al.total_tracks||"?"} tracks deep; only one has reached your top 50 so far.`});
+    const atks=albumList.slice(0,3).map((x,i)=>({name:x.al.name,dmg:p2(i+1),cost:i===0?2:1,
+      text:[(x.al.artists||[]).map(a=>a.name).join(", "),`${x.hits.length} song${x.hits.length===1?"":"s"} in your top ${tracks.length}`].filter(Boolean).join(" · ")}));
     out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",`#${top.hits[0].rank}`],["released",y||"–"]],
       flavor:al.highlight||`${top.hits.length} of your top ${tracks.length} tracks ${top.hits.length===1?"comes":"come"} from this ${y||""} ${kindName(al)}${share!==null?`, ${share}% of its ${al.total_tracks} tracks`:""}. Chosen from ${albumList.length} releases in your top 50.${genre?` ${cap(genre)} at heart.`:""}`,
@@ -469,7 +450,8 @@ function cardHTML(c){
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}">${esc(c.name)}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
-    <div class="art" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img||placeholderArt(c))}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>
+    ${c.img ? `<div class="art" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img)}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>`
+      : `<div class="art"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(a.name)}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
@@ -561,15 +543,15 @@ document.addEventListener("click", e=>{
 });
 const KIND={artist:"artist",track:"song",album:"album"};
 const SIZES={portrait:[1080,1350],strip:[1472,800],even:[1520,760],fan:[1454,787],story:[1080,1920]};
-const LAYOUT={portrait:["Stacked","stacked"],strip:["Spotlight","spotlight"],even:["Same size","same-size"],fan:["Fanned","fanned"]};
+const LAYOUT={portrait:["Stacked","stacked"],strip:["Lined up","lined-up"],even:["Same size","same-size"],fan:["Fanned","fanned"]};
 let lastKind="strip";
 function fitStage(){
   const st=$("#stage"); if(!st || !st.firstElementChild) return;
-  const [W,H]=SIZES.story, avail=$("#out").clientWidth;
-  const k=Math.min(avail/W, (innerHeight*0.86)/H, 1);
+  const [W,H]=SIZES[lastKind], avail=$("#out").clientWidth;
+  const k=Math.min(avail/W, (innerHeight*0.82)/H, 1);
   st.style.width=Math.floor(W*k)+"px"; st.style.height=Math.floor(H*k)+"px"; st.firstElementChild.style.transform=`scale(${k})`;
   st.style.borderRadius="10px";
-  st.style.background = bgChoice==="transparent" ? "repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/20px 20px"
+  st.style.background = mode==="demo" ? "transparent" : bgChoice==="transparent" ? "repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/20px 20px"
     : bgChoice==="auto" ? `linear-gradient(180deg,${topTint()},#fff 45%,#fff 60%,${topTint()})` : bgChoice;
 }
 function setBg(v, fromCustom){
@@ -584,7 +566,7 @@ function showLayout(kind){
   lastKind=kind;
   document.querySelectorAll(".lay [data-pv]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.pv===kind));
   const st=$("#stage"); if(!st || !current) return;
-  const el=buildStory(kind); el.classList.add("pv"); st.replaceChildren(el); fitStage();   // preview = exactly what gets saved
+  const el=buildExport(kind); el.classList.add("pv"); st.replaceChildren(el); fitStage();   // preview: just the cards; saved image is the 9:16 Story
   if(toPhotos) setTimeout(()=>getBlob("story:"+kind).catch(()=>{}), 400);
 }
 addEventListener("resize", fitStage);
@@ -623,20 +605,7 @@ async function downloadStory(btn){
   catch{ btn.textContent="Couldn’t render, try again"; }
   finally{ btn.disabled=false; setTimeout(()=>btn.textContent=label,3500); }
 }
-// Step 1: share sheet (Save Image / Instagram). Step 2: the button becomes "Open IG Story",
-// which opens Instagram's Story camera; the saved image is the newest photo there.
-const IG_STORY="https://www.instagram.com/create/story";
-let igOpenTimer=null;
-function armOpenStory(btn){
-  btn.dataset.open="1"; btn.textContent="Open IG Story →";
-  clearTimeout(igOpenTimer); igOpenTimer=setTimeout(()=>{ delete btn.dataset.open; btn.textContent="Share on IG"; }, 60000);
-}
-$("#share-ig").addEventListener("click", async e=>{
-  const btn=e.currentTarget;
-  if(btn.dataset.open){ delete btn.dataset.open; btn.textContent="Share on IG"; location.href=IG_STORY; return; }
-  if(toPhotos){ if(await saveToPhotos("story:"+lastKind, "deckmywrap-story.png", btn, ()=>downloadStory(btn))) armOpenStory(btn); }
-  else downloadStory(btn);
-});
+
 
 // ---------- BTS example (illustrative ranks; titles, albums and years are real releases) ----------
 function btsExample(range){
@@ -660,7 +629,7 @@ function btsExample(range){
 }
 
 // ---------- app flow ----------
-let token=null, mode=null, range=store.get("ec_range")||"long_term";
+let token=null, mode=null, range="long_term";
 let lastData=null, picks={};
 function applyPicks(d){
   const front=(arr,id)=>{ const i=id?arr.findIndex(x=>x.id===id):-1; return i>0?[arr[i],...arr.slice(0,i),...arr.slice(i+1)]:arr; };
@@ -700,7 +669,6 @@ async function show(scroll=true){
     if(scroll) $("#deck").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
   }catch(err){ $("#out").innerHTML=""; showErr(err.message); }
 }
-$("#yr-tab").textContent=RANGE_LABEL.long_term;
 $("#legend").innerHTML = ORDER.concat("normal").map(t=>`<li><span class="tag" style="background:${tagBg(t)};color:${TYPES[t].i}">${cap(t)}</span><span class="k">${TYPES[t].kw.slice(0,6).join(", ")||"anything unmatched"}</span></li>`).join("");
 $("#login").addEventListener("click", login);
 $("#logout").addEventListener("click", ()=>{ store.del("ec_token"); token=null; mode="demo"; show(false); });
