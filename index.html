@@ -7,13 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
-/*
-VOICE: simple personal site (dark navbar, plain headings) wrapping one loud collectible object
-IDEA: your top artist / track / album sold as a boxed three-card battle deck
-PICTURE: the deck box: type-coloured diagonal backdrop, centre card in front, ribbon, title bar
-COLOUR/TYPE: Pokédex UI greys (#313131, #616161, #f2f2f2), orange #ee6b2f, blue #30a7d7, and its type-tag colours; Rubik + Roboto Condensed
-LAYOUT: navbar → intro + sign-in → range tabs → deck box → runner-ups → type legend → footer
-*/
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -347,7 +340,7 @@ async function loadSpotify(token, range){
   // Song score = estimated plays in each window, added together.
   const tScore=new Map(), tObj=new Map();
   L.forEach((t,i)=>{ tObj.set(t.id,t); tScore.set(t.id,(tScore.get(t.id)||0)+W(i+1)); });
-  M.forEach((t,i)=>{ tObj.set(t.id,tObj.get(t.id)||t); tScore.set(t.id,(tScore.get(t.id)||0)+1.2*W(i+1)); });
+  M.forEach((t,i)=>{ tObj.set(t.id,tObj.get(t.id)||t); tScore.set(t.id,(tScore.get(t.id)||0)+0.5*W(i+1)); });   // past year is the main signal; last 6 months a smaller boost
   const ranked=[...tScore.entries()].sort((x,y)=>y[1]-x[1]).map(([id,sc])=>({t:tObj.get(id),sc}));
   const tracks=ranked.slice(0,50).map(x=>x.t);
 
@@ -398,6 +391,26 @@ function songQuips(tracks, climber){
   if(crowd) q.push(`${crowd.name} needed ${crowd.artists.length} artists to win you over.`);
   const durs=tracks.map(t=>t.duration_ms).filter(Boolean);
   if(durs.length) q.push(`Average song: ${mmss(durs.reduce((a,b)=>a+b,0)/durs.length)}. You commit, but only for about three minutes.`);
+  return q.slice(0,2).join(" ");
+}
+// Light-hearted album facts, from your own top songs (first two that apply).
+function albumQuips(tracks, albumList){
+  if(!tracks.length || !albumList.length) return "";
+  const N=tracks.length, q=[];
+  const full=albumList.find(x=>x.al.total_tracks>2 && x.hits.length>=x.al.total_tracks);
+  if(full) q.push(`Every single song on ${full.al.name} made your top ${N}. That's not a favorite album, that's a lifestyle.`);
+  const most=[...albumList].sort((a,b)=>b.hits.length-a.hits.length)[0];
+  if(most && most!==full && most.hits.length>=3) q.push(`${most.al.name} has ${most.hits.length} songs in your top ${N}. At this point it's less an album, more a personality.`);
+  const dated=albumList.filter(x=>yr(x.al.release_date));
+  const oldest=dated.length?dated.reduce((a,b)=>yr(a.al.release_date)<=yr(b.al.release_date)?a:b):null;
+  if(oldest && YEAR-yr(oldest.al.release_date)>=10) q.push(`${oldest.al.name} (${yr(oldest.al.release_date)}) is still in rotation. Vintage taste or never updated the playlist?`);
+  const pct=Math.round(100*tracks.filter(t=>yr(t.album?.release_date)===YEAR).length/N);
+  if(pct>=60) q.push(`${pct}% of your top ${N} came out in ${YEAR}. Trendsetter, or just impatient?`);
+  else if(pct<=15) q.push(`Only ${pct}% of your top ${N} is from ${YEAR}. You like what you like.`);
+  if(albumList.length>=25) q.push(`Your top ${N} spans ${albumList.length} releases. Commitment issues, but make it music.`);
+  else if(albumList.length<=10) q.push(`Just ${albumList.length} releases in your top ${N}. Loyal to a fault.`);
+  const singles=tracks.filter(t=>t.album?.album_type==="single").length;
+  if(singles>=5) q.push(`${singles} of your top ${N} are singles. Who needs a whole album anyway?`);
   return q.slice(0,2).join(" ");
 }
 function buildCards(d){
@@ -475,7 +488,7 @@ function buildCards(d){
     else if(singles) facts.push(`${singles} of them are singles.`);
     out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",`#${top.hits[0].rank}`],["released",y||"–"]],
-      flavor:al.highlight||facts.join(" "),
+      flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
       id:al.id,top1:`${top.hits.length} track${top.hits.length>1?"s":""}`,runners:albumList.slice(1,10).map(x=>({id:x.al.id,main:x.al.name,sub:`${x.hits.length} track${x.hits.length>1?"s":""}`})),num:1,total:albumList.length};
   }
   for(const c of Object.values(out)) c.range=rangeTxt;
