@@ -7,6 +7,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
+/*
+VOICE: simple personal site (dark navbar, plain headings) wrapping one loud collectible object
+IDEA: your top artist / track / album sold as a boxed three-card battle deck
+PICTURE: the deck box: type-coloured diagonal backdrop, centre card in front, ribbon, title bar
+COLOUR/TYPE: Pokédex UI greys (#313131, #616161, #f2f2f2), orange #ee6b2f, blue #30a7d7, and its type-tag colours; Rubik + Roboto Condensed
+LAYOUT: navbar → intro + sign-in → range tabs → deck box → runner-ups → type legend → footer
+*/
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -55,6 +62,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .brow{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:start;gap:12px}
 .blabel{font:700 15px/40px Rubik,system-ui,sans-serif;color:var(--char)}
 .bar.demo [aria-labelledby=lbl-bg],.bar.demo #open-dl{display:none!important}
+.intro.in > p,.intro.in .signin{display:none}
 .bgrp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bar button{background:var(--tile);color:var(--grey);border-radius:999px;min-height:40px;font-size:15px}
 .bar button[aria-pressed=true]{background:var(--grey);color:#fff}
@@ -360,18 +368,41 @@ async function loadSpotify(token, range){
   const lead=tracks[0]?.artists?.[0];
   if(lead && !(genreMap[lead.id]||[]).length){ try{ genreMap[lead.id]=(await api(token,"/artists/"+lead.id)).genres||[]; }catch{} }
 
+  let climber=null;
+  if(blend){ const rl=new Map(L.map((t,i)=>[t.id,i+1]));
+    M.slice(0,50).forEach((t,i)=>{ const from=rl.get(t.id), to=i+1; if(from && from-to>=5 && (!climber || from-to>climber.from-climber.to)) climber={name:t.name,from,to}; }); }
   window.__deckDebug={range, blend,
     songs_past_year:L.map((t,i)=>`${i+1}. ${t.name} — ${(t.artists||[]).map(a=>a.name).join(", ")} [${t.album?.name}]`),
     songs_past_6_months:M.map((t,i)=>`${i+1}. ${t.name} — ${(t.artists||[]).map(a=>a.name).join(", ")} [${t.album?.name}]`),
     spotify_top_artists:(A.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     spotify_top_artists_6_months:(A2.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     deck_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${(score.get(a.id)||0).toFixed(2)})`)};
-  return {user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
+  return {user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
 }
 
 // ---------- data → cards ----------
+// Light-hearted facts for the Top Song card, picked from what the data supports (first two that apply).
+function songQuips(tracks, climber){
+  if(!tracks.length) return "";
+  const N=tracks.length, q=[];
+  if(climber) q.push(`${climber.name} climbed from #${climber.from} to #${climber.to} in six months. Someone found the replay button.`);
+  const per=new Map(); tracks.forEach(t=>{ const a=t.artists?.[0]; if(a) per.set(a.name,(per.get(a.name)||0)+1); });
+  const [topA,topN]=[...per.entries()].sort((x,y)=>y[1]-x[1])[0]||[];
+  if(topN>=3) q.push(`${topA} has ${topN} songs in your top ${N}. At this point they should be paying rent.`);
+  const ex=Math.round(100*tracks.filter(t=>t.explicit).length/N);
+  if(ex>=60) q.push(`Your top ${N} is ${ex}% explicit. Do not hand Grandma the aux.`);
+  else if(ex===0) q.push(`Your top ${N} is 0% explicit. Squeaky clean.`);
+  const old=tracks.filter(t=>yr(t.album?.release_date)).sort((a,b)=>yr(a.album.release_date)-yr(b.album.release_date))[0];
+  if(old && YEAR-yr(old.album.release_date)>=3) q.push(`${old.name} (${yr(old.album.release_date)}) is still in your top ${N}. Some songs never leave the party.`);
+  const crowd=tracks.slice(0,10).find(t=>(t.artists||[]).length>=3);
+  if(crowd) q.push(`${crowd.name} needed ${crowd.artists.length} artists to win you over.`);
+  const durs=tracks.map(t=>t.duration_ms).filter(Boolean);
+  if(durs.length) q.push(`Average song: ${mmss(durs.reduce((a,b)=>a+b,0)/durs.length)}. You commit, but only for about three minutes.`);
+  return q.slice(0,2).join(" ");
+}
 function buildCards(d){
   const {artists,tracks,genreMap,range,albumPick}=d;
+  const top100=d.top100||tracks;
   if(!artists.length && !tracks.length) throw new Error("Spotify returned no top items for this period. Try a longer range.");
   const rangeTxt=RANGE_LABEL[range];
   const years=tracks.map(t=>yr(t.album?.release_date)).filter(Boolean);
@@ -395,17 +426,17 @@ function buildCards(d){
     const feats=theirs.filter(x=>x.t.artists?.[0]?.id!==a.id).length;
     const pct=tracks.length?Math.round(100*theirs.length/tracks.length):0;
     const s_=n=>n===1?"":"s";
-    const atks=artists.slice(0,3).map((x,i)=>{ const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
-      return {name:x.name,dmg:p2(i+1),cost:i===0?2:1,
+    const atks=artists.slice(1,3).map((x,i0)=>{ const i=i0+1; const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
+      return {name:x.name,dmg:p2(i+1),cost:i===1?2:1,
         text: songs.length ? `${songs.length} of your top ${tracks.length} song${s_(songs.length)} · best #${songs[0].k+1}` : ((x.genres||[])[0] ? cap(x.genres[0]) : "Played across their catalog")}; });
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
         ? [["top songs",`${theirs.length}/${tracks.length}`],["share",`${pct}%`],["best song",`#${theirs[0].rank}`]]
         : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],["runner-up",artists[1]?.name||"–"]],
-      flavor: a.highlight || (theirs.length
-        ? `${theirs.length} of your top ${tracks.length} songs ${theirs.length===1?"is":"are"} theirs (${pct}%), from ${albumsOf} release${s_(albumsOf)}, led by “${theirs[0].t.name}” at #${theirs[0].rank}.${feats?` Plus ${feats} feature${s_(feats)}.`:""}${share>1?` ${share} of your top artists share their ${genre} sound.`:""}`
-        : `Your #1 artist, ahead of ${artists.slice(1,3).map(x=>x.name).join(" and ")||"everyone else"}, played across their whole catalog rather than one hit.`),
+      flavor: a.highlight || (()=>{ const n=top100.filter(t=>t.artists?.some(z=>z.id===a.id)).length, N=top100.length;
+        return n ? `${n} of your top ${N} songs ${n===1?"is":"are"} ${a.name} (${Math.round(100*n/N)}%).`
+                 : `None of your top ${N} songs are ${a.name}'s: you listen across their whole catalog.`; })(),
       id:a.id,top1:(a.genres||[])[0]||"",runners:artists.slice(1,10).map(x=>({id:x.id,main:x.name,sub:(x.genres||[])[0]||""})),num:1,total:artists.length};
   }
   const t=tracks[0];
@@ -418,9 +449,9 @@ function buildCards(d){
     const ageTxt=diff===null?"":diff<0?`${-diff} year${diff<-1?"s":""} older than`:diff>0?`${diff} year${diff>1?"s":""} newer than`:"right at";
     out.track={kind:"track",stage:"Top Song",name:t.name,type,hp:YEAR,img:t.img||t.album?.images?.[0]?.url,
       strip:[(t.artists||[]).map(x=>x.name).join(", "),mmss(t.duration_ms),y].filter(Boolean).join(" · "),hl:!!t.highlight,
-      atks:tracks.slice(0,3).map((x,i)=>({name:x.name,dmg:p2(i+1),cost:i===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
+      atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["rank",`#1/${tracks.length}`],t.duration_ms?["length",mmss(t.duration_ms)]:["released",y||"–"],[`by ${lead?.name||"artist"}`,same+1]],
-      flavor:t.highlight||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists, ${explicitPct}% explicit.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
+      flavor:t.highlight||songQuips(tracks, d.climber)||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists, ${explicitPct}% explicit.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
       id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,10).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
   }
   const top=albumList[0];
@@ -428,11 +459,23 @@ function buildCards(d){
     const al=top.al, lead=al.artists?.[0];
     const {type,genre}=typeFromGenres(genreMap[lead?.id],al.name);
     const y=yr(al.release_date), share=al.total_tracks?Math.round(100*top.hits.length/al.total_tracks):null;
-    const atks=albumList.slice(0,3).map((x,i)=>({name:x.al.name,dmg:p2(i+1),cost:i===0?2:1,
-      text:[(x.al.artists||[]).map(a=>a.name).join(", "),`${x.hits.length} song${x.hits.length===1?"":"s"} in your top ${tracks.length}`].filter(Boolean).join(" · ")}));
+    const atks=albumList.slice(1,3).map((x,i0)=>({name:x.al.name,dmg:p2(i0+2),cost:i0===0?2:1,
+      text:[(x.al.artists||[]).map(a=>a.name).join(", "),yr(x.al.release_date)].filter(Boolean).join(" · ")}));
+    // Album facts from the top-50 songs
+    const relCount=albumList.length;
+    const thisYear=tracks.filter(t=>yr(t.album?.release_date)===YEAR).length;
+    const pctYear=tracks.length?Math.round(100*thisYear/tracks.length):0;
+    const most=[...albumList].sort((a,b)=>b.hits.length-a.hits.length)[0];
+    const dated=albumList.filter(x=>yr(x.al.release_date));
+    const oldest=dated.length?dated.reduce((a,b)=>yr(a.al.release_date)<=yr(b.al.release_date)?a:b):null;
+    const singles=tracks.filter(t=>t.album?.album_type==="single").length;
+    const facts=[`Your top ${tracks.length} songs span ${relCount} release${relCount===1?"":"s"}${pctYear?`, ${pctYear}% of them from ${YEAR}`:""}.`];
+    if(most && most.hits.length>1) facts.push(`Most-played album: ${most.al.name} with ${most.hits.length} songs.`);
+    if(oldest && yr(oldest.al.release_date)<YEAR) facts.push(`Oldest favorite: ${oldest.al.name} (${yr(oldest.al.release_date)}).`);
+    else if(singles) facts.push(`${singles} of them are singles.`);
     out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",`#${top.hits[0].rank}`],["released",y||"–"]],
-      flavor:al.highlight||`${top.hits.length} of your top ${tracks.length} tracks ${top.hits.length===1?"comes":"come"} from this ${y||""} ${kindName(al)}${share!==null?`, ${share}% of its ${al.total_tracks} tracks`:""}. Chosen from ${albumList.length} releases in your top 50.${genre?` ${cap(genre)} at heart.`:""}`,
+      flavor:al.highlight||facts.join(" "),
       id:al.id,top1:`${top.hits.length} track${top.hits.length>1?"s":""}`,runners:albumList.slice(1,10).map(x=>({id:x.al.id,main:x.al.name,sub:`${x.hits.length} track${x.hits.length>1?"s":""}`})),num:1,total:albumList.length};
   }
   for(const c of Object.values(out)) c.range=rangeTxt;
@@ -631,6 +674,8 @@ function btsExample(range){
 // ---------- app flow ----------
 let token=null, mode=null, range="long_term";
 let lastData=null, picks={};
+function rerender(){ render(buildCards(applyPicks(lastData)), mode==="demo" ? "BTS" : lastData.user); prepIG(); }
+
 function applyPicks(d){
   const front=(arr,id)=>{ const i=id?arr.findIndex(x=>x.id===id):-1; return i>0?[arr[i],...arr.slice(0,i),...arr.slice(i+1)]:arr; };
   return {...d, artists:front(d.artists,picks.artist), tracks:front(d.tracks,picks.track), albumPick:picks.album};
@@ -638,7 +683,7 @@ function applyPicks(d){
 document.addEventListener("click", e=>{
   const b=e.target.closest(".pick"); if(!b || !lastData) return;
   picks[b.dataset.pk==="track"?"track":b.dataset.pk]=b.dataset.id;
-  render(buildCards(applyPicks(lastData)), mode==="demo" ? "BTS" : lastData.user); prepIG();
+  rerender();
 });
 function showDebug(){
   const old=$("#debug"); if(old) old.remove();
@@ -653,7 +698,7 @@ function showDebug(){
 }
 addEventListener("hashchange", showDebug);
 async function show(scroll=true){
-  showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo");
+  showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify");
   document.querySelectorAll("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.r===range));
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
