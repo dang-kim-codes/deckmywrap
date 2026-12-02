@@ -145,7 +145,6 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .pick{all:unset;cursor:pointer;border-radius:4px}
 .tile .pick{font:inherit;color:inherit;min-height:0;padding:0;border:0;background:none;border-radius:4px;text-align:left}.pick:hover{text-decoration:underline}.pick:focus-visible{outline:3px solid var(--blue)}
 .pick[aria-current=true]{font-weight:700}.pick[data-pin]{font-weight:700}.pin{flex:none;font:800 12px Rubik,system-ui,sans-serif;color:#fff;background:var(--orange);border-radius:999px;padding:1px 7px;align-self:center}
-.pick-note{margin:22px 0 -8px}
 .tile button{min-height:38px;font-size:14px;border-radius:999px}
 .tag{display:inline-block;border-radius:4px;padding:1px 10px;font:500 13px/1.6 Rubik,system-ui,sans-serif}
 .legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 24px;margin-top:16px;padding:0;list-style:none}
@@ -429,6 +428,7 @@ function buildCards(d){
   tracks.forEach((t,i)=>{ const al=t.album; if(!al) return; const k=(al.artists?.[0]?.id||"")+"|"+baseTitle(al.name);
     const e=albums.get(k)||{al,key:k,score:0,hits:[]}; e.score+=(d.trackScore?.[t.id] ?? Math.pow(i+1,-0.6)); e.hits.push({t,rank:i+1}); albums.set(k,e); });
   let albumList=[...albums.values()].sort((a,b)=>b.score-a.score);
+  (d.extraAlbums||[]).forEach(al=>{ const k=(al.artists?.[0]?.id||"")+"|"+baseTitle(al.name); if(!albumList.some(x=>x.key===k)) albumList.push({al,key:k,score:0,hits:[]}); });
   if(albumPick?.length){ const pinned=albumPick.map(k=>albumList.find(x=>x.key===k)).filter(Boolean); albumList=[...pinned,...albumList.filter(x=>!pinned.includes(x))]; }
   const out={};
 
@@ -492,7 +492,7 @@ function buildCards(d){
     if(oldest && yr(oldest.al.release_date)<YEAR) facts.push(`Oldest favorite: ${oldest.al.name} (${yr(oldest.al.release_date)}).`);
     else if(singles) facts.push(`${singles} of them are singles.`);
     out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
-      strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",`#${top.hits[0].rank}`],["released",y||"–"]],
+      strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",top.hits[0]?`#${top.hits[0].rank}`:"–"],["released",y||"–"]],
       flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
       id:top.key,top1:`${top.hits.length} track${top.hits.length>1?"s":""}`,runners:albumList.slice(1,10).map(x=>({id:x.key,main:x.al.name,sub:`${x.hits.length} track${x.hits.length>1?"s":""}`})),num:1,total:albumList.length};
   }
@@ -506,15 +506,18 @@ function placeholderArt(c){
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><defs><radialGradient id="g" cx=".3" cy=".25" r="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${T.l}"/><stop offset="1" stop-color="${T.c}"/></radialGradient></defs><rect width="320" height="220" fill="url(#g)"/>${[0,1,2,3,4].map(i=>`<circle cx="${40+i*62}" cy="${175-i*20}" r="${26+i*8}" fill="#fff" opacity="${.1+i*.04}"/>`).join("")}<g transform="translate(222 22) scale(3.4)" opacity=".55"><path d="${T.p}" fill="#fff" fill-rule="evenodd"/></g><text x="34" y="150" font-family="Rubik,Arial,sans-serif" font-weight="900" font-style="italic" font-size="92" fill="#fff" opacity=".92">${init}</text></svg>`;
   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
 }
+// Card titles drop extras like "(feat. …)", "[Remastered]" or " - Live" and shrink to fit long names.
+function shortName(n){ const t=String(n||"").replace(/\s*[\(\[][^\)\]]*[\)\]]/g,"").replace(/\s+-\s+.*$/,"").trim(); return t||String(n||""); }
+function nameSize(n){ const L=[...n].length; return Math.max(2.6, Math.min(6, +(35/(L*0.62)).toFixed(2))); }
 function cardHTML(c){
   const T=TYPES[c.type];
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
-    <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}">${esc(c.name)}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
+    <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
     ${c.img ? `<div class="art" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img)}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>`
       : `<div class="art"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
-    ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(a.name)}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
+    ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
     <div class="flavor">${c.hl?"<b>★ Highlight:</b> ":""}${esc(c.flavor)}</div>
     <div class="foot"><span>dang-kim-codes.github.io/deckmywrap · ${esc(c.range)}</span><span>${String(c.num).padStart(3,"0")}/${String(c.total).padStart(3,"0")} ★</span></div>
@@ -528,9 +531,9 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
+  ${mode==="demo" ? "" : `
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
-    <ol>${[{id:c.id,main:c.name,sub:c.top1||""},...c.runners].map((r,j)=>`<li><div><button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>
+    <ol>${[{id:c.id,main:c.name,sub:c.top1||""},...c.runners].map((r,j)=>`<li><div><span class="pick" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</span>${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>
     <button class="btn-line" data-card="${i}">Save ${KIND[c.kind]} card</button></div>`).join("")}</div>`}`;
   showLayout(lastKind);
 }
@@ -696,15 +699,12 @@ function rerender(){ render(buildCards(applyPicks(lastData)), mode==="demo" ? "B
 
 // Pins: tap names in order to set your #1, #2, #3 for songs, artists and albums.
 function applyPicks(d){
-  const pin=(arr,ids=[])=>{ const p=ids.map(id=>arr.find(x=>x.id===id)).filter(Boolean); return [...p,...arr.filter(x=>!p.includes(x))]; };
-  return {...d, artists:pin(d.artists,picks.artist), tracks:pin(d.tracks,picks.track), albumPick:picks.album||[]};
+  const ex=d.extra||{};
+  const pin=(arr,ids=[],extra=[],keepLen)=>{ const p=ids.map(id=>arr.find(x=>x.id===id)||extra.find(x=>x.id===id)).filter(Boolean);
+    const out=[...p,...arr.filter(x=>!p.includes(x))]; return keepLen?out.slice(0,arr.length):out; };
+  return {...d, artists:pin(d.artists,picks.artist,ex.artist), tracks:pin(d.tracks,picks.track,ex.track,true), albumPick:picks.album||[], extraAlbums:ex.album||[]};
 }
-document.addEventListener("click", e=>{
-  const b=e.target.closest(".pick"); if(!b || !lastData) return;
-  const k=b.dataset.pk, id=b.dataset.id, list=picks[k]||(picks[k]=[]), at=list.indexOf(id);
-  if(at>=0) list.splice(at,1); else { if(list.length>=3) list.pop(); list.push(id); }
-  rerender();
-});
+
 function showDebug(){
   const old=$("#debug"); if(old) old.remove();
   if(location.hash!=="#debug" || mode!=="spotify" || !window.__deckDebug) return;
