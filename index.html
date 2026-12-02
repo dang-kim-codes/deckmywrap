@@ -7,13 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
-/*
-VOICE: simple personal site (dark navbar, plain headings) wrapping one loud collectible object
-IDEA: your top artist / track / album sold as a boxed three-card battle deck
-PICTURE: the deck box: type-coloured diagonal backdrop, centre card in front, ribbon, title bar
-COLOUR/TYPE: Pokédex UI greys (#313131, #616161, #f2f2f2), orange #ee6b2f, blue #30a7d7, and its type-tag colours; Rubik + Roboto Condensed
-LAYOUT: navbar → intro + sign-in → range tabs → deck box → runner-ups → type legend → footer
-*/
 :root{--char:#313131;--grey:#616161;--mute:#919191;--tile:#f2f2f2;--line:#e0e0e0;--orange:#ee6b2f;--blue:#30a7d7;--green:#4dad5b;--gold:#f3d56b;--sp:#1db954}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -65,6 +58,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .intro.in > p:not(.disclaimer),.intro.in .signin{display:none}
 .disclaimer{font-size:15px!important;color:var(--grey);background:var(--tile);border-radius:8px;padding:10px 14px;max-width:760px}
 .pick-note{margin:22px 0 -8px}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px;font-size:13px;color:var(--mute)}.pg{min-height:32px;width:36px;padding:0;border-radius:999px;border:0;background:#fff;color:var(--char);font-size:18px;line-height:1;cursor:pointer}.pg:disabled{opacity:.35;cursor:default}
 .bgrp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bar button{background:var(--tile);color:var(--grey);border-radius:999px;min-height:40px;font-size:15px}
 .bar button[aria-pressed=true]{background:var(--grey);color:#fff}
@@ -199,6 +193,13 @@ section h2{font-size:28px}
       <button id="logout" type="button">Sign out</button>
     </div>
     <div class="bar" id="bar" hidden>
+      <div class="brow" role="group" aria-labelledby="lbl-range">
+        <span class="blabel" id="lbl-range">Time range</span>
+        <div class="bgrp">
+          <button type="button" data-r="long_term" aria-pressed="true">2026 (year)</button>
+          <button type="button" data-r="medium_term" aria-pressed="false">Last 6 months</button>
+        </div>
+      </div>
       <div class="brow dl" role="group" aria-labelledby="lbl-layout">
         <span class="blabel" id="lbl-layout">Layout</span>
         <div class="bgrp">
@@ -554,11 +555,16 @@ function render(built, who){
   ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
-    <ol>${[{id:c.id,main:c.name,sub:c.top1||""},...c.runners].map((r,j)=>`<li><div><button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>
+    <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><div><button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
     <button class="btn-line" data-card="${i}">Save ${KIND[c.kind]} card</button></div>`).join("")}</div>`}`;
   showLayout(lastKind);
 }
 // 9:16 Instagram Story arrangements, one per layout. Positions are in story pixels (1080 x 1920).
+const LIST_PAGE=10, listPage={};   // lists show 10 at a time; arrows page through them
+function clampPage(kind,n){ const pages=Math.max(1,Math.ceil(n/LIST_PAGE)); listPage[kind]=Math.min(Math.max(0,listPage[kind]||0),pages-1); return listPage[kind]; }
+function pageItems(kind,items){ const p=clampPage(kind,items.length); return items.slice(p*LIST_PAGE,(p+1)*LIST_PAGE); }
+function pager(kind,total){ const pages=Math.ceil(total/LIST_PAGE); if(pages<=1) return ""; const p=clampPage(kind,total);
+  return `<div class="pager"><button type="button" class="pg" data-pg="${kind}" data-dir="-1" aria-label="Previous 10" ${p===0?"disabled":""}>‹</button><span>${p*LIST_PAGE+1}–${Math.min(total,(p+1)*LIST_PAGE)} of ${total}</span><button type="button" class="pg" data-pg="${kind}" data-dir="1" aria-label="Next 10" ${p>=pages-1?"disabled":""}>›</button></div>`; }
 const STORY={   // [left, top, width, rotation] in story pixels; every card stays ≥40px inside 1080x1920
   portrait:{artist:[240,184,600,0], track:[40,1064,480,0], album:[560,1064,480,0]},
   even:    {artist:[300,268,480,0], track:[40,980,480,0],  album:[560,980,480,0]},
@@ -719,6 +725,7 @@ let lastData=null, picks={};
 function rerender(){ render(buildCards(applyPicks(lastData)), mode==="demo" ? "BTS" : lastData.user); prepIG(); }
 
 document.addEventListener("click", e=>{
+  const pg=e.target.closest(".pg"); if(pg && lastData){ listPage[pg.dataset.pg]=(listPage[pg.dataset.pg]||0)+Number(pg.dataset.dir); rerender(); return; }
   const b=e.target.closest(".pick"); if(!b || !lastData || !b.dataset.pk) return;
   const k=b.dataset.pk, id=b.dataset.id, list=picks[k]||(picks[k]=[]), at=list.indexOf(id);
   if(at>=0) list.splice(at,1); else { if(list.length>=3) list.pop(); list.push(id); }
