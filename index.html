@@ -178,7 +178,7 @@ section h2{font-size:28px}
   <section class="intro" id="signin">
     <h1>Your year in music, as a battle deck</h1>
     <p>Sign in with Spotify and your own top artist, top song and top album become the cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
-    <p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide Wrapped data. These cards are estimated from your top songs and artists over the past year and past 6 months, weighting the past year more, so they may differ from your Wrapped.</p>
+    <p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrapped exactly.</p>
     <div class="signin">
       <button class="sso-btn" id="login" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#06210f"/><path d="M6.5 9.2c3.8-1.2 8-.9 11.2 1M7.2 12.3c3.1-.9 6.4-.6 9.1.9M7.9 15.2c2.4-.6 4.9-.4 7 .7" stroke="#1db954" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
@@ -578,7 +578,7 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide Wrapped data. These cards are estimated from your top songs and artists over the past year and past 6 months, weighting the past year more, so they may differ from your Wrapped.</p>`}
+  ${mode==="demo" ? "" : `<p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
