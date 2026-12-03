@@ -495,7 +495,7 @@ function buildCards(d){
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
         ? [["top songs",`${theirs.length}/${tracks.length}`],["share",`${pct}%`],["best song",`#${theirs[0].rank}`]]
-        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],["genre",(genre||(a.genres||[])[0])?cap(genre||a.genres[0]):"–"]],
+        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],(genre||(a.genres||[])[0])?["genre",cap(genre||a.genres[0])]:["top 50 songs",`${theirs.length}/${tracks.length}`]],
       flavor: theirs.length
         ? `${theirs.length} of your top ${tracks.length} songs are ${a.name}, so the playlist is basically a ${a.name} fan club with extra steps. Their best track sits at #${theirs[0].rank}, which is either loyalty or a hostage situation.`
         : `${a.name} isn't in your top 50 songs, so you're a fan of the artist, not the playlist. Respectfully, that's a Wrapped gap.`,
