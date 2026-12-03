@@ -8,7 +8,7 @@ export {};
    2. Add this page's exact address as a Redirect URI, e.g. https://dang-kim-codes.github.io/deckmywrap/
    3. Under User Management, add the Spotify email of each person who will sign in
       (development mode: up to 5 users, app owner needs Premium). No client secret is needed. */
-const SITE_URL: string = (import.meta.env.VITE_SITE_URL as string) || "https://deckmywrap.vercel.app/";
+const SITE_URL: string = __SITE_URL__ || "https://deckmywrap.vercel.app/";
 const SITE_LABEL = SITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, "");
 const DEFAULT_CLIENT_ID = "664784924e69409395cf08c5c5d00b1b";
 const REDIRECT = location.origin + location.pathname;
@@ -86,12 +86,13 @@ async function handleCallback(){
 // ---------- Last.fm sign-in ----------
 // Last.fm sends the browser back to `cb` with ?token=...; the Vercel function (api/lastfm-session.js)
 // swaps it for the username using the secret, so the secret never reaches the browser.
-const LASTFM_KEY = (import.meta.env.VITE_LASTFM_API_KEY as string) || "";
-const LASTFM_CB = REDIRECT + "?lastfm=1";
+// Last.fm's time ranges differ from Spotify's. Used once Last.fm data is shown:
+// Spotify "last 4 weeks" → Last.fm "1month", "last 6 months" → "6month", "all time" → "overall".
+const LASTFM_PERIOD: Record<string,string> = { short_term:"1month", medium_term:"6month", long_term:"overall" };
 function lastfmLogin(){
-  if(!LASTFM_KEY){ showErr("Last.fm sign-in isn't set up yet: add VITE_LASTFM_API_KEY in Vercel and redeploy."); return; }
+  // The server (api/lastfm-login.js) adds the API key, so nothing secret or key-like is in the page.
   $("#lastfm-login").setAttribute("aria-busy","true"); $("#lastfm-label").textContent="Redirecting to Last.fm…";
-  location.href = "https://www.last.fm/api/auth/?" + new URLSearchParams({api_key:LASTFM_KEY, cb:LASTFM_CB});
+  location.href = "/api/lastfm-login";
 }
 async function handleLastfmCallback(){
   const p = new URLSearchParams(location.search);
@@ -214,6 +215,57 @@ async function loadSpotify(token, range){
   return {affRank, uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
 }
 
+// ---------- Last.fm data (through api/lastfm-data.js, which holds the key) ----------
+const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
+const lfmList = (j: any, key: string, inner: string) => { const x=j?.[key]?.[inner]; return Array.isArray(x)?x:(x?[x]:[]); };
+async function loadLastfm(user: string, range: string){
+  // Same blend as Spotify: the 2026 view counts the past year, with the last six months as a small boost.
+  const period = LASTFM_PERIOD[range] || "overall";
+  const blend = range==="long_term";
+  const get = (method: string, p: string) => lfm({method, user, period:p, limit:"50"});
+  const [A, A2, L, M, AL] = await Promise.all([
+    get("user.gettopartists", period),
+    blend ? get("user.gettopartists","6month").catch(()=>null) : null,
+    get("user.gettoptracks", period),
+    blend ? get("user.gettoptracks","6month").catch(()=>null) : null,
+    get("user.gettopalbums", period).catch(()=>null)
+  ]);
+  const artistL=lfmList(A,"topartists","artist"), artistM=A2?lfmList(A2,"topartists","artist"):[];
+  const trackL=lfmList(L,"toptracks","track"), trackM=M?lfmList(M,"toptracks","track"):[];
+  const aid=(name: string)=>"lfm:"+String(name).toLowerCase();
+  const artistObj=(name: string)=>({id:aid(name), name, genres:[], images:[]});
+
+  // Artists: rank-weighted, from Last.fm's top-artists lists plus the artists behind the top songs.
+  const score=new Map<string,number>(), info=new Map<string,any>();
+  const addArtists=(list: any[])=>list.forEach((x,i)=>{ const a=artistObj(x.name); if(!info.has(a.id)) info.set(a.id,a); score.set(a.id,(score.get(a.id)||0)+W(i+1)); });
+  addArtists(artistL); addArtists(artistM);
+
+  // Songs: Last.fm gives no album links here, so songs are merged by artist + base title.
+  const tKey=(t: any)=>"lfm:"+String(t.artist?.name||"").toLowerCase()+"|"+baseTitle(t.name);
+  const tScore=new Map<string,number>(), tObj=new Map<string,any>();
+  const addTracks=(list: any[], w: number)=>list.forEach((x,i)=>{ const k=tKey(x); if(!tObj.has(k)) tObj.set(k,{id:k,name:x.name,artists:[artistObj(x.artist?.name||"")],album:null,duration_ms:null,explicit:null}); tScore.set(k,(tScore.get(k)||0)+w*W(i+1)); });
+  addTracks(trackL,1); addTracks(trackM,0.2);
+  const ranked=[...tScore.entries()].sort((x,y)=>y[1]-x[1]).map(([k,sc])=>({t:tObj.get(k),sc}));
+  ranked.forEach(({t,sc})=>{ const a=t.artists[0]; if(!info.has(a.id)) info.set(a.id,a); score.set(a.id,(score.get(a.id)||0)+sc); });
+  const tracks=ranked.slice(0,50).map(x=>x.t);
+  const artists=[...score.entries()].sort((x,y)=>y[1]-x[1]).slice(0,50).map(([id])=>info.get(id));
+
+  // Genres come from Last.fm's community tags. Only the top 30 artists need them (they are the ones that get cards).
+  const topArt=artists.slice(0,30);
+  for(let i=0;i<topArt.length;i+=5){
+    await Promise.all(topArt.slice(i,i+5).map(async a=>{ try{ const j=await lfm({method:"artist.gettoptags", artist:a.name}); a.genres=lfmList(j,"toptags","tag").slice(0,5).map((g: any)=>String(g.name).toLowerCase()); }catch{} }));
+  }
+  const genreMap=Object.fromEntries(artists.map(a=>[a.id,a.genres||[]]));
+
+  // Albums: Last.fm's top albums, scored by rank. These are added as extra albums on the deck.
+  const albumScore: Record<string,number>={}, extraAlbums: any[]=[];
+  lfmList(AL,"topalbums","album").forEach((x,i)=>{ const lead=aid(x.artist?.name||""); const k=lead+"|"+baseTitle(x.name);
+    albumScore[k]=W(i+1); extraAlbums.push({id:k,name:x.name,artists:[artistObj(x.artist?.name||"")],release_date:null,total_tracks:null,album_type:"album",images:[]}); });
+
+  const affRank=Object.fromEntries(artistL.map((x: any,i: number)=>[aid(x.name), i+1]));
+  return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true};
+}
+
 // ---------- data → cards ----------
 // Light-hearted facts for the Top Song card, picked from what the data supports (first two that apply).
 function songQuips(tracks, climber){
@@ -221,7 +273,8 @@ function songQuips(tracks, climber){
   const N=tracks.length, q=[];
   if(climber) q.push(`${climber.name} climbed from #${climber.from} to #${climber.to} in six months. That's not a climb, that's a jetpack.`);
   const ex=Math.round(100*tracks.filter(t=>t.explicit).length/N);
-  if(ex>=60) q.push(`${ex}% of your top ${N} is explicit. Your aux privileges are under review.`);
+  if(tracks.every(t=>t.explicit==null)){}
+  else if(ex>=60) q.push(`${ex}% of your top ${N} is explicit. Your aux privileges are under review.`);
   else if(ex===0) q.push(`0% explicit. Your playlist could cater a church bake sale.`);
   const crowd=tracks.slice(0,10).find(t=>(t.artists||[]).length>=3);
   if(crowd) q.push(`${crowd.name} needed ${crowd.artists.length} artists to win you over. Group project energy.`);
@@ -241,7 +294,8 @@ function albumQuips(tracks, albumList){
   const oldest=dated.length?dated.reduce((a,b)=>yr(a.al.release_date)<=yr(b.al.release_date)?a:b):null;
   if(oldest && YEAR-yr(oldest.al.release_date)>=10) q.push(`${oldest.al.name} (${yr(oldest.al.release_date)}) is still in rotation. Some albums age like wine; this one has tenure.`);
   const pct=Math.round(100*tracks.filter(t=>yr(t.album?.release_date)===YEAR).length/N);
-  if(pct>=60) q.push(`${pct}% of your top ${N} dropped in ${YEAR}. You don't follow trends, you refresh them.`);
+  if(!tracks.some(t=>t.album?.release_date)){}
+  else if(pct>=60) q.push(`${pct}% of your top ${N} dropped in ${YEAR}. You don't follow trends, you refresh them.`);
   else if(pct<=15) q.push(`Only ${pct}% of your top ${N} is from ${YEAR}. New music has to earn it with you.`);
   if(albumList.length>=25) q.push(`Your top ${N} spans ${albumList.length} releases. You treat albums like a tasting menu.`);
   else if(albumList.length<=10) q.push(`Just ${albumList.length} releases in your top ${N}. You don't browse, you commit.`);
@@ -252,11 +306,12 @@ function albumQuips(tracks, albumList){
 function buildCards(d){
   const {artists,tracks,genreMap,range,albumPick}=d;
   const top100=d.top100||tracks;
-  if(!artists.length && !tracks.length) throw new Error("Spotify returned no top items for this period. Try a longer range.");
+  if(!artists.length && !tracks.length) throw new Error("No top items for this period. Try a longer range.");
   const rangeTxt=RANGE_LABEL[range];
   const years=tracks.map(t=>yr(t.album?.release_date)).filter(Boolean);
   const avgYear=years.length?Math.round(years.reduce((a,b)=>a+b,0)/years.length):null;
   const uniqArtists=new Set(tracks.flatMap(t=>(t.artists||[]).map(a=>a.id))).size;
+  const explicitKnown=tracks.some(t=>t.explicit!=null);
   const explicitPct=tracks.length?Math.round(100*tracks.filter(t=>t.explicit).length/tracks.length):0;
   const atkDmg=rank=>String(rank).padStart(2,"0");
   const p2=n=>n==null||n===""?"–":String(n).padStart(2,"0");
@@ -269,7 +324,8 @@ function buildCards(d){
     albums.set(k,e); });
   albums.forEach(e=>e.hits.sort((a,b)=>a.rank-b.rank));
   let albumList=[...albums.values()].sort((a,b)=>b.score-a.score);
-  (d.extraAlbums||[]).forEach(al=>{ const k=(al.artists?.[0]?.id||"")+"|"+baseTitle(al.name); if(!albumList.some(x=>x.key===k)) albumList.push({al,key:k,score:0,hits:[]}); });
+  (d.extraAlbums||[]).forEach(al=>{ const k=(al.artists?.[0]?.id||"")+"|"+baseTitle(al.name); if(!albumList.some(x=>x.key===k)) albumList.push({al,key:k,score:(d.albumScore||{})[k]||0,hits:[]}); });
+  albumList.sort((a,b)=>b.score-a.score);
   if(albumPick?.length){ const pinned=albumPick.map(k=>albumList.find(x=>x.key===k)).filter(Boolean); albumList=[...pinned,...albumList.filter(x=>!pinned.includes(x))]; }
   const out: Record<string, any> = {};
 
@@ -307,7 +363,7 @@ function buildCards(d){
       strip:[(t.artists||[]).map(x=>x.name).join(", "),mmss(t.duration_ms),y].filter(Boolean).join(" · "),hl:!!t.highlight,
       atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["rank",`#1/${tracks.length}`],t.duration_ms?["length",mmss(t.duration_ms)]:["released",y||"–"],[`by ${lead?.name||"artist"}`,same+1]],
-      flavor:t.highlight||songQuips(tracks, d.climber)||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists, ${explicitPct}% explicit.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
+      flavor:t.highlight||songQuips(tracks, d.climber)||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists${explicitKnown?`, ${explicitPct}% explicit`:""}.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
       id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,50).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
   }
   const top=albumList[0];
@@ -553,7 +609,7 @@ function btsExample(range){
 }
 
 // ---------- app flow ----------
-let token=null, mode=null, range="long_term";
+let token=null, mode=null, range="long_term", lfmUser: string|null=null;
 let lastData=null, picks={};
 function rerender(){ render(buildCards(applyPicks(lastData)), mode==="demo" ? "BTS" : lastData.user); prepIG(); }
 
@@ -580,7 +636,7 @@ function applyPicks(d){
   const ex=d.extra||{}, pre=presetPicks(d), P=k=>(picks[k]&&picks[k].length)?picks[k]:pre[k];
   const pin=(arr: any[], ids: any[]=[], extra: any[]=[], keepLen?: boolean)=>{ const p=ids.map(id=>arr.find(x=>x.id===id)||extra.find(x=>x.id===id)).filter(Boolean);
     const out=[...p,...arr.filter(x=>!p.includes(x))]; return keepLen?out.slice(0,arr.length):out; };
-  return {...d, artists:pin(d.artists,P("artist"),ex.artist), tracks:pin(d.tracks,P("track"),[...(ex.track||[]),...(d.allTracks||[])],true), albumPick:P("album")||[], extraAlbums:ex.album||[]};
+  return {...d, artists:pin(d.artists,P("artist"),ex.artist), tracks:pin(d.tracks,P("track"),[...(ex.track||[]),...(d.allTracks||[])],true), albumPick:P("album")||[], extraAlbums:[...(ex.album||[]),...(d.extraAlbums||[])]};
 }
 
 function showDebug(){
@@ -598,11 +654,11 @@ function showDebug(){
 }
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
 async function show(scroll=true){
-  showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify");
+  showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
-    const d = mode==="demo" ? btsExample(range) : await loadSpotify(token, range);
+    const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : await loadSpotify(token, range);
     lastData=d; picks={};
     render(buildCards(applyPicks(d)), mode==="demo" ? "BTS" : d.user);
     prepIG();
@@ -618,13 +674,13 @@ $("#legend").innerHTML = ORDER.concat("normal").map(t=>`<li><span class="tag" st
 $("#login").addEventListener("click", login);
 $("#lastfm-login").addEventListener("click", lastfmLogin);
 syncSpotifyButton();
-handleLastfmCallback().then(u=>{ if(u) showErr(""); if(u) $("#lastfm-label").textContent="Signed in to Last.fm as "+u; }).catch(err=>showErr("Last.fm sign-in failed: "+err.message));
-$("#logout").addEventListener("click", ()=>{ store.del("ec_token"); token=null; mode="demo"; show(false); });
+$("#logout").addEventListener("click", ()=>{ store.del("ec_token"); store.del("ec_lastfm_user"); token=null; lfmUser=null; mode="demo"; show(false); });
 document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach((b: any)=>b.addEventListener("click",()=>{ range=b.dataset.r; store.set("ec_range",range); show(); }));
 window.addEventListener("pageshow",()=>{ $("#login").removeAttribute("aria-busy"); $("#login-label").textContent="Continue with Spotify"; $("#lastfm-login").removeAttribute("aria-busy"); $("#lastfm-label").textContent="Continue with Last.fm"; });
 (async()=>{
   try{ token = await handleCallback() || savedToken(); }catch(err){ showErr("Sign-in failed: "+err.message); }
-  mode = token ? "spotify" : "demo";
-  show(!!token);
+  try{ lfmUser = await handleLastfmCallback() || store.get("ec_lastfm_user"); }catch(err){ showErr("Last.fm sign-in failed: "+err.message); }
+  mode = token ? "spotify" : lfmUser ? "lastfm" : "demo";
+  show(!!(token||lfmUser));
 })();
 }
