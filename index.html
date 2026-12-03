@@ -125,6 +125,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .ico{width:7cqw;height:7cqw;flex:none;display:inline-block}.ico.s{width:5.4cqw;height:5.4cqw}
 .art{border:1.5cqw solid;border-image:linear-gradient(135deg,#f7f7f7,#a9a9a9,#f1f1f1,#8d8d8d) 1;aspect-ratio:16/11;background:var(--t);overflow:hidden}
 .art img{width:100%;height:100%;object-fit:cover;display:block}
+.art.sq{aspect-ratio:1/1}
 .strip{font:italic 700 2.8cqw "Roboto Condensed",system-ui,sans-serif;text-align:center;background:linear-gradient(90deg,#c7ccd1,#f4f6f7,#c7ccd1);border-radius:1cqw;padding:.5cqw 2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-1cqw}
 .atk{display:grid;grid-template-columns:auto 1fr auto;gap:0 2cqw;align-items:center;padding:.8cqw 0}
 .cost{display:flex;gap:.6cqw}
@@ -515,7 +516,7 @@ function buildCards(d){
     if(most && most.hits.length>1) facts.push(`Most-played album: ${most.al.name} with ${most.hits.length} songs.`);
     if(oldest && yr(oldest.al.release_date)<YEAR) facts.push(`Oldest favorite: ${oldest.al.name} (${yr(oldest.al.release_date)}).`);
     else if(singles) facts.push(`${singles} of them are singles.`);
-    out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url, fit:"contain",
+    out.album={kind:"album",stage:"Top Album",name:al.name,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks hit",`${top.hits.length}/${al.total_tracks||"?"}`],["best rank",top.hits[0]?`#${top.hits[0].rank}`:"–"],["released",y||"–"]],
       flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
       id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
@@ -538,8 +539,8 @@ function cardHTML(c){
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
-    ${c.img ? `<div class="art" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img)}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>`
-      : `<div class="art"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
+    ${c.img ? `<div class="art${c.kind!=="artist"?" sq":""}" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img)}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>`
+      : `<div class="art${c.kind!=="artist"?" sq":""}"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
