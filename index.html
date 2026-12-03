@@ -632,11 +632,11 @@ async function renderExport(kind, only){
   try{
     const sc=kind==="single"?3:kind==="story"?2:1;
     const cv=await html2canvas(el,{useCORS:true,scale:sc,width:el.offsetWidth,height:el.offsetHeight,backgroundColor:null});
-    const pad=Math.round(64*sc), out=document.createElement("canvas"); out.width=cv.width; out.height=cv.height+pad;
+    const pad=Math.round(44*sc), out=document.createElement("canvas"); out.width=cv.width; out.height=cv.height+pad;
     const ctx=out.getContext("2d");
     paintBg(ctx,out.width,out.height);
     ctx.save(); ctx.shadowColor="rgba(0,0,0,.30)"; ctx.shadowBlur=30*sc; ctx.shadowOffsetY=14*sc; ctx.drawImage(cv,0,0); ctx.restore();
-    ctx.save(); ctx.fillStyle="#313131"; ctx.font=`700 ${Math.round(24*sc)}px Rubik, system-ui, sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.save(); ctx.fillStyle="#313131"; ctx.font=`600 ${Math.round(14*sc)}px Rubik, system-ui, sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText("dang-kim-codes.github.io/deckmywrap", out.width/2, cv.height+pad/2); ctx.restore();
     return await new Promise(r=>out.toBlob(r,"image/png"));
   } finally { el.remove(); }
