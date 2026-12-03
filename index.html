@@ -332,21 +332,23 @@ async function api(token, path){
 function baseTitle(n){ return String(n||"").toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g,"").replace(/\s+-\s+.*$/,"").replace(/[^\p{L}\p{N}]+/gu," ").trim(); }
 // Genres Spotify doesn't return: community tags from MusicBrainz, then Wikidata's genre field. Both are free and need no key.
 async function webGenres(name){
+  const log=window.__genreLog=[];
+  const get=async(u)=>{ const r=await fetch(u); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); };
   try{
-    const mb=await (await fetch("https://musicbrainz.org/ws/2/artist/?query="+encodeURIComponent(`artist:"${name}"`)+"&fmt=json&limit=1")).json();
-    const id=mb.artists?.[0]?.id;
-    if(id){ const d=await (await fetch(`https://musicbrainz.org/ws/2/artist/${id}?inc=tags&fmt=json`)).json();
-      const tags=(d.tags||[]).sort((a,b)=>b.count-a.count).slice(0,5).map(t=>t.name); if(tags.length) return tags; }
-  }catch{}
+    const mb=await get("https://musicbrainz.org/ws/2/artist/?query="+encodeURIComponent(`artist:"${name}"`)+"&fmt=json&limit=1");
+    const id=mb.artists?.[0]?.id; log.push("musicbrainz search: "+(id?"found":"no match"));
+    if(id){ const d=await get(`https://musicbrainz.org/ws/2/artist/${id}?inc=tags&fmt=json`);
+      const tags=(d.tags||[]).sort((a,b)=>b.count-a.count).slice(0,5).map(t=>t.name); log.push("musicbrainz tags: "+tags.join(", ")); if(tags.length) return tags; }
+  }catch(e){ log.push("musicbrainz error: "+e.message); }
   try{
-    const s=await (await fetch("https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&language=en&type=item&search="+encodeURIComponent(name))).json();
-    const qid=s.search?.[0]?.id; if(!qid) return [];
-    const e=await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=${qid}`)).json();
+    const s=await get("https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&language=en&type=item&search="+encodeURIComponent(name));
+    const qid=s.search?.[0]?.id; log.push("wikidata search: "+(qid||"no match")); if(!qid) return [];
+    const e=await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=${qid}`);
     const gids=(e.entities?.[qid]?.claims?.P136||[]).map(c=>c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0,5);
     if(!gids.length) return [];
-    const l=await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=labels&languages=en&ids=${gids.join("|")}`)).json();
-    return gids.map(g=>l.entities?.[g]?.labels?.en?.value).filter(Boolean);
-  }catch{ return []; }
+    const l=await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=labels&languages=en&ids=${gids.join("|")}`);
+    const out=gids.map(g=>l.entities?.[g]?.labels?.en?.value).filter(Boolean); log.push("wikidata genres: "+out.join(", ")); return out;
+  }catch(e){ log.push("wikidata error: "+e.message); return []; }
 }
 async function topTracks(token, range){
   const [a,b]=await Promise.all([
@@ -402,7 +404,7 @@ async function loadSpotify(token, range){
   const artists=[...score.entries()].sort((x,y)=>y[1]-x[1]).slice(0,50).map(([id])=>info.get(id));
   await Promise.all(artists.slice(0,5).map(async (a,i)=>{ if(a.images?.length && a.genres?.length) return; try{ artists[i]=await api(token,"/artists/"+a.id); }catch{} }));
 
-  if(artists[0] && !(artists[0].genres||[]).length){ const g=await webGenres(artists[0].name); if(g.length) artists[0]={...artists[0], genres:g}; }
+  if(artists[0] && !(artists[0].genres||[]).length){ const g=await webGenres(artists[0].name); window.__genreLookup=window.__genreLog; if(g.length) artists[0]={...artists[0], genres:g}; }
   const genreMap=Object.fromEntries(artists.map(a=>[a.id,a.genres||[]]));
   aff.forEach(a=>{ if(!(genreMap[a.id]||[]).length) genreMap[a.id]=a.genres||[]; });
   const lead=tracks[0]?.artists?.[0];
@@ -411,13 +413,14 @@ async function loadSpotify(token, range){
   let climber=null;
   if(blend){ const rl=new Map(L.map((t,i)=>[t.id,i+1]));
     M.slice(0,50).forEach((t,i)=>{ const from=rl.get(t.id), to=i+1; if(from && from-to>=5 && (!climber || from-to>climber.from-climber.to)) climber={name:t.name,from,to}; }); }
-  window.__deckDebug={range, blend,
+  window.__deckDebug={range, blend, genreLookup:window.__genreLookup,
     songs_past_year:L.map((t,i)=>`${i+1}. ${t.name} — ${(t.artists||[]).map(a=>a.name).join(", ")} [${t.album?.name}]`),
     songs_past_6_months:M.map((t,i)=>`${i+1}. ${t.name} — ${(t.artists||[]).map(a=>a.name).join(", ")} [${t.album?.name}]`),
     spotify_top_artists:(A.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     spotify_top_artists_6_months:(A2.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     deck_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${(score.get(a.id)||0).toFixed(2)})`)};
-  return {uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
+  const affRank=Object.fromEntries((A.items||[]).map((x,i)=>[x.id,i+1]));
+  return {affRank, uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
 }
 
 // ---------- data → cards ----------
@@ -495,7 +498,7 @@ function buildCards(d){
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
         ? [["top songs",`${theirs.length}/${tracks.length}`],["share",`${pct}%`],["best song",`#${theirs[0].rank}`]]
-        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],(genre||(a.genres||[])[0])?["genre",cap(genre||a.genres[0])]:["top 50 songs",`${theirs.length}/${tracks.length}`]],
+        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],(genre||(a.genres||[])[0])?["genre",cap(genre||a.genres[0])]:["Spotify rank",(d.affRank||{})[a.id]?`#${d.affRank[a.id]}`:"–"]],
       flavor: theirs.length
         ? `${theirs.length} of your top ${tracks.length} songs are ${a.name}, so the playlist is basically a ${a.name} fan club with extra steps. Their best track sits at #${theirs[0].rank}, which is either loyalty or a hostage situation.`
         : `${a.name} isn't in your top 50 songs, so you're a fan of the artist, not the playlist. Respectfully, that's a Wrapped gap.`,
