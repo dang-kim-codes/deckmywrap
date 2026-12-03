@@ -125,6 +125,10 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .art{border:1.5cqw solid;border-image:linear-gradient(135deg,#f7f7f7,#a9a9a9,#f1f1f1,#8d8d8d) 1;aspect-ratio:16/11;background:var(--t);overflow:hidden}
 .art img{width:100%;height:100%;object-fit:cover;display:block}
 .art.sq{aspect-ratio:1/1}
+/* Whole image shown, no cropping: the sharp image sits on top of a blurred copy that fills any leftover space */
+.art.art-fill{background:none;position:relative;isolation:isolate}
+.art.art-fill::before{content:"";position:absolute;inset:-8%;background:var(--bg) center/cover no-repeat;filter:blur(12px);opacity:.6;z-index:-1}
+.art.art-fill::after{content:"";position:absolute;inset:0;background:var(--bg) center/contain no-repeat;z-index:0}
 .strip{font:italic 700 calc(2.8cqw + 2px + var(--fx,0px)) "Roboto Condensed",system-ui,sans-serif;text-align:center;background:linear-gradient(90deg,#c7ccd1,#f4f6f7,#c7ccd1);border-radius:1cqw;padding:.5cqw 2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-1cqw}
 .atk{display:grid;grid-template-columns:auto 1fr auto;gap:0 2cqw;align-items:center;padding:.8cqw 0}
 .cost{display:flex;gap:.6cqw}
@@ -172,3 +176,14 @@ section h2{font-size:28px}
 
 .sso-btn:disabled{opacity:.55;cursor:not-allowed}
 .spotify-note{margin:8px 0 0;font-size:12px;line-height:1.5}
+.lfm-btn{background:#d51007;color:#fff;margin-top:12px}
+.lfm-btn:hover{background:#b80d05}
+.lfm-btn[aria-busy=true]{opacity:.7;cursor:progress}
+.sso-btn:disabled{background:#3a3f3c;color:#9aa19c;cursor:not-allowed}
+.sso-btn:disabled:hover{background:#3a3f3c}
+.spotify-note[hidden]{display:none}
+.signin{display:flex;flex-direction:column;align-items:flex-start}
+
+/* darker card text */
+.face,.face .flavor,.face .stats div,.face .atk p,.face .strip{color:#0b0b0b}
+.face .foot{opacity:1;color:#1a1a1a}

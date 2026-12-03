@@ -83,6 +83,34 @@ async function handleCallback(){
   store.set("ec_token", JSON.stringify({t:j.access_token, exp:Date.now()+j.expires_in*1000-60000}));
   return j.access_token;
 }
+// ---------- Last.fm sign-in ----------
+// Last.fm sends the browser back to `cb` with ?token=...; the Vercel function (api/lastfm-session.js)
+// swaps it for the username using the secret, so the secret never reaches the browser.
+const LASTFM_KEY = (import.meta.env.VITE_LASTFM_API_KEY as string) || "";
+const LASTFM_CB = REDIRECT + "?lastfm=1";
+function lastfmLogin(){
+  if(!LASTFM_KEY){ showErr("Last.fm sign-in isn't set up yet: add VITE_LASTFM_API_KEY in Vercel and redeploy."); return; }
+  $("#lastfm-login").setAttribute("aria-busy","true"); $("#lastfm-label").textContent="Redirecting to Last.fm…";
+  location.href = "https://www.last.fm/api/auth/?" + new URLSearchParams({api_key:LASTFM_KEY, cb:LASTFM_CB});
+}
+async function handleLastfmCallback(){
+  const p = new URLSearchParams(location.search);
+  if(p.get("lastfm")!=="1") return null;
+  const lfToken = p.get("token");
+  history.replaceState(null,"",REDIRECT);
+  if(!lfToken){ showErr("Last.fm sign-in was cancelled."); return null; }
+  const res = await fetch("/api/lastfm-session?token="+encodeURIComponent(lfToken));
+  const j = await res.json().catch(()=>({}));
+  if(!res.ok || !j.username){ showErr("Last.fm sign-in failed: "+(j.error||res.status)); return null; }
+  store.set("ec_lastfm_user", j.username);
+  return j.username;
+}
+// Spotify sign-in is paused for the public: the button only works on /#debug.
+function syncSpotifyButton(){
+  const open = location.hash==="#debug";
+  $("#login").disabled = !open;
+  $("#spotify-note").hidden = open;
+}
 const savedToken = () => { try{ const o=JSON.parse(store.get("ec_token")); return o&&o.exp>Date.now()?o.t:null; }catch{ return null; } };
 async function api(token, path){
   const res = await fetch("https://api.spotify.com/v1"+path,{headers:{Authorization:"Bearer "+token}});
@@ -324,7 +352,7 @@ function cardHTML(c){
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
-    ${c.img ? `<div class="art${c.kind!=="artist"?" sq":""}" role="img" aria-label="${esc(c.name)}" style="background:${c.fit==="contain"?"#fff":"var(--t)"} url(&quot;${esc(c.img)}&quot;) center / ${c.fit==="contain"?"contain":"cover"} no-repeat"></div>`
+    ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}" role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
       : `<div class="art${c.kind!=="artist"?" sq":""}"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
@@ -568,7 +596,7 @@ function showDebug(){
   $("#deck").after(box);
   $("#dbg-copy").addEventListener("click",async e=>{ try{ await navigator.clipboard.writeText(txt); e.target.textContent="Copied"; }catch{ e.target.textContent="Select the text and copy it"; } });
 }
-addEventListener("hashchange", showDebug);
+addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
 async function show(scroll=true){
   showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
@@ -588,9 +616,12 @@ async function show(scroll=true){
 }
 $("#legend").innerHTML = ORDER.concat("normal").map(t=>`<li><span class="tag" style="background:${tagBg(t)};color:${TYPES[t].i}">${cap(t)}</span><span class="k">${TYPES[t].kw.slice(0,6).join(", ")||"anything unmatched"}</span></li>`).join("");
 $("#login").addEventListener("click", login);
+$("#lastfm-login").addEventListener("click", lastfmLogin);
+syncSpotifyButton();
+handleLastfmCallback().then(u=>{ if(u) showErr(""); if(u) $("#lastfm-label").textContent="Signed in to Last.fm as "+u; }).catch(err=>showErr("Last.fm sign-in failed: "+err.message));
 $("#logout").addEventListener("click", ()=>{ store.del("ec_token"); token=null; mode="demo"; show(false); });
 document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach((b: any)=>b.addEventListener("click",()=>{ range=b.dataset.r; store.set("ec_range",range); show(); }));
-window.addEventListener("pageshow",()=>{ $("#login").removeAttribute("aria-busy"); $("#login-label").textContent="Continue with Spotify"; });
+window.addEventListener("pageshow",()=>{ $("#login").removeAttribute("aria-busy"); $("#login-label").textContent="Continue with Spotify"; $("#lastfm-login").removeAttribute("aria-busy"); $("#lastfm-label").textContent="Continue with Last.fm"; });
 (async()=>{
   try{ token = await handleCallback() || savedToken(); }catch(err){ showErr("Sign-in failed: "+err.message); }
   mode = token ? "spotify" : "demo";
