@@ -330,6 +330,24 @@ async function api(token, path){
   return res.json();
 }
 function baseTitle(n){ return String(n||"").toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g,"").replace(/\s+-\s+.*$/,"").replace(/[^\p{L}\p{N}]+/gu," ").trim(); }
+// Genres Spotify doesn't return: community tags from MusicBrainz, then Wikidata's genre field. Both are free and need no key.
+async function webGenres(name){
+  try{
+    const mb=await (await fetch("https://musicbrainz.org/ws/2/artist/?query="+encodeURIComponent(`artist:"${name}"`)+"&fmt=json&limit=1")).json();
+    const id=mb.artists?.[0]?.id;
+    if(id){ const d=await (await fetch(`https://musicbrainz.org/ws/2/artist/${id}?inc=tags&fmt=json`)).json();
+      const tags=(d.tags||[]).sort((a,b)=>b.count-a.count).slice(0,5).map(t=>t.name); if(tags.length) return tags; }
+  }catch{}
+  try{
+    const s=await (await fetch("https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&language=en&type=item&search="+encodeURIComponent(name))).json();
+    const qid=s.search?.[0]?.id; if(!qid) return [];
+    const e=await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=${qid}`)).json();
+    const gids=(e.entities?.[qid]?.claims?.P136||[]).map(c=>c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0,5);
+    if(!gids.length) return [];
+    const l=await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=labels&languages=en&ids=${gids.join("|")}`)).json();
+    return gids.map(g=>l.entities?.[g]?.labels?.en?.value).filter(Boolean);
+  }catch{ return []; }
+}
 async function topTracks(token, range){
   const [a,b]=await Promise.all([
     api(token,`/me/top/tracks?limit=50&time_range=${range}`),
@@ -382,8 +400,9 @@ async function loadSpotify(token, range){
   const perLead={}; Object.values(albLead).forEach(l=>perLead[l]=(perLead[l]||0)+1);
   Object.keys(albumScore).forEach(k=>{ albumScore[k]+=8*(affScore.get(albLead[k])||0)/perLead[albLead[k]]; });
   const artists=[...score.entries()].sort((x,y)=>y[1]-x[1]).slice(0,50).map(([id])=>info.get(id));
-  await Promise.all(artists.slice(0,5).map(async (a,i)=>{ if(a.images?.length) return; try{ artists[i]=await api(token,"/artists/"+a.id); }catch{} }));
+  await Promise.all(artists.slice(0,5).map(async (a,i)=>{ if(a.images?.length && a.genres?.length) return; try{ artists[i]=await api(token,"/artists/"+a.id); }catch{} }));
 
+  if(artists[0] && !(artists[0].genres||[]).length){ const g=await webGenres(artists[0].name); if(g.length) artists[0]={...artists[0], genres:g}; }
   const genreMap=Object.fromEntries(artists.map(a=>[a.id,a.genres||[]]));
   aff.forEach(a=>{ if(!(genreMap[a.id]||[]).length) genreMap[a.id]=a.genres||[]; });
   const lead=tracks[0]?.artists?.[0];
@@ -557,7 +576,7 @@ function render(built, who){
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
   ${mode==="demo" ? "" : `<p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrapped exactly.</p>`}
-  ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
+  ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin. Rankings are estimated from your Spotify top songs over the past year and past 6 months, with the past year weighted more. Artists also count Spotify’s top-artist rankings, and albums add up their songs’ scores.</p>
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
     <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><div><button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
@@ -610,10 +629,12 @@ async function renderExport(kind, only){
   try{
     const sc=kind==="single"?3:kind==="story"?2:1;
     const cv=await html2canvas(el,{useCORS:true,scale:sc,width:el.offsetWidth,height:el.offsetHeight,backgroundColor:null});
-    const out=document.createElement("canvas"); out.width=cv.width; out.height=cv.height;
+    const pad=Math.round(64*sc), out=document.createElement("canvas"); out.width=cv.width; out.height=cv.height+pad;
     const ctx=out.getContext("2d");
     paintBg(ctx,out.width,out.height);
     ctx.save(); ctx.shadowColor="rgba(0,0,0,.30)"; ctx.shadowBlur=30*sc; ctx.shadowOffsetY=14*sc; ctx.drawImage(cv,0,0); ctx.restore();
+    ctx.save(); ctx.fillStyle="#313131"; ctx.font=`700 ${Math.round(24*sc)}px Rubik, system-ui, sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("2026 Spotify Deck Wrapped", out.width/2, cv.height+pad/2); ctx.restore();
     return await new Promise(r=>out.toBlob(r,"image/png"));
   } finally { el.remove(); }
 }
