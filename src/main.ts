@@ -12,7 +12,7 @@ const SITE_URL: string = __SITE_URL__ || "https://deckmywrap.vercel.app/";
 const SITE_LABEL = SITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, "");
 const DEFAULT_CLIENT_ID = "664784924e69409395cf08c5c5d00b1b";
 const REDIRECT = location.origin + location.pathname;
-const RANGE_LABEL = {short_term:"Last 4 weeks",medium_term:"Last 6 months",long_term:String(new Date().getFullYear())};
+const RANGE_LABEL = {short_term:"Last 4 weeks",medium_term:"Last 6 months",long_term:String(new Date().getFullYear()),recent:"Recent plays"};
 const YEAR = new Date().getFullYear();
 
 // Pokédex type-tag colours; l = card face tint; i = ink on the tag
@@ -51,6 +51,8 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const r10 = n => Math.max(10, Math.round(n/10)*10);
 const clamp = (n,a,b)=>Math.min(b,Math.max(a,n));
+const svc = () => mode==='lastfm' ? 'Last.fm' : mode==='apple' ? 'Apple Music' : 'Spotify';
+const noPins = () => mode==='lastfm' || mode==='apple';
 const yr = d => d ? +String(d).slice(0,4) : null;
 const mmss = ms => { if(!ms) return ""; const s=Math.round(ms/1000); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
 const kindName = al => al?.album_type==="ep" ? "EP" : (al?.album_type||"album");
@@ -263,7 +265,92 @@ async function loadLastfm(user: string, range: string){
     albumScore[k]=W(i+1); extraAlbums.push({id:k,name:x.name,artists:[artistObj(x.artist?.name||"")],release_date:null,total_tracks:null,album_type:"album",images:[]}); });
 
   const affRank=Object.fromEntries(artistL.map((x: any,i: number)=>[aid(x.name), i+1]));
+  const lname=(x: any)=>x.artist?.name?`${x.name} — ${x.artist.name}`:x.name;
+  window.__lfmDebug={user, period, blend, counts:{artists:artistL.length, artists_6_months:artistM.length, tracks:trackL.length, tracks_6_months:trackM.length, albums:lfmList(AL,"topalbums","album").length},
+    top_artists_period:artistL.slice(0,15).map((x: any,i: number)=>`${i+1}. ${x.name} (${x.playcount} plays)`),
+    top_tracks_period:trackL.slice(0,15).map((x: any,i: number)=>`${i+1}. ${lname(x)} (${x.playcount} plays)`),
+    top_albums_period:lfmList(AL,"topalbums","album").slice(0,15).map((x: any,i: number)=>`${i+1}. ${lname(x)} (${x.playcount} plays)`),
+    artist_genres:artists.slice(0,15).map((a: any)=>`${a.name}: ${(a.genres||[]).join(", ")||"no tags"}`),
+    deck_artists_top5:artists.slice(0,5).map((a: any)=>a.name)};
   return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true};
+}
+
+// ---------- Apple Music (MusicKit JS). Apple only shares recent plays, so this is the "Recent plays" view. ----------
+let appleDev: string|null = null;
+async function appleDevToken(){
+  if(appleDev) return appleDev;
+  const r = await fetch("/api/apple-token"); const j = await r.json().catch(()=>({}));
+  if(!r.ok||!j.token) throw new Error(j.error||"Apple Music isn't set up yet.");
+  appleDev = j.token; return appleDev;
+}
+function loadMusicKit(): Promise<any>{
+  return new Promise((resolve,reject)=>{
+    const ready=()=>{ const mk=(window as any).MusicKit; mk ? resolve(mk) : reject(new Error("MusicKit didn't load.")); };
+    if((window as any).MusicKit) return ready();
+    document.addEventListener("musickitloaded", ready, {once:true});
+    const sc=document.createElement("script"); sc.src="https://js-cdn.apple.com/musickit/v3/musickit.js"; sc.async=true;
+    sc.onerror=()=>reject(new Error("Couldn't load Apple Music."));
+    document.head.appendChild(sc);
+  });
+}
+async function appleLogin(){
+  $("#apple-login").setAttribute("aria-busy","true"); $("#apple-label").textContent="Connecting to Apple Music…";
+  try{
+    const dev = await appleDevToken();
+    const MK = await loadMusicKit();
+    await MK.configure({developerToken:dev, app:{name:"Deck My Wrap", build:"1.0"}});
+    const userToken = await MK.getInstance().authorize();
+    store.set("ec_apple_token", userToken);
+    appleUser = userToken; mode = "apple"; show(true);
+  }catch(err){ showErr("Apple Music sign-in failed: "+(err.message||err)); }
+  finally{ $("#apple-login").removeAttribute("aria-busy"); $("#apple-label").textContent="Continue with Apple Music"; }
+}
+const appleGet = async (path: string, userToken: string) => {
+  const r = await fetch("https://api.music.apple.com/v1"+path, {headers:{Authorization:"Bearer "+await appleDevToken(), "Music-User-Token":userToken}});
+  if(r.status===401||r.status===403){ store.del("ec_apple_token"); throw new Error("Apple Music sign-in expired. Sign in again."); }
+  if(!r.ok) throw new Error("Apple Music error "+r.status);
+  return r.json();
+};
+async function loadApple(userToken: string){
+  // Apple returns up to 50 recent plays, 10 per page.
+  const plays: any[] = [];
+  for(const offset of [0,10,20,30,40]){
+    const j = await appleGet(`/me/recent/played/tracks?limit=10&offset=${offset}`, userToken).catch(e=>{ if(!plays.length) throw e; return null; });
+    if(!j||!j.data?.length) break;
+    plays.push(...j.data);
+  }
+  if(!plays.length) throw new Error("No recent plays found on Apple Music yet. Play some music, then try again.");
+
+  // Each play counts once, so a song's score is how often it appears in those plays.
+  const score=new Map<string,number>(), info=new Map<string,any>(), genres=new Map<string,Set<string>>();
+  const tScore=new Map<string,number>(), tObj=new Map<string,any>(), albumScore: Record<string,number>={};
+  plays.forEach(p=>{
+    const a=p.attributes||{}; const name=a.artistName||"";
+    const lead={id:"apple:"+String(name).toLowerCase(), name, genres:[], images:[]};
+    const albumName=a.albumName||a.name||"";
+    const k=lead.id+"|"+baseTitle(a.name);
+    if(!tObj.has(k)){
+      const albId=p.relationships?.albums?.data?.[0]?.id||albumName;
+      const album={id:albId, name:albumName, artists:[lead], release_date:a.releaseDate||null, total_tracks:null, album_type:"album", images:[]};
+      const explicit = a.contentRating==="explicit" ? true : a.contentRating==="clean" ? false : null;
+      tObj.set(k,{id:k, name:a.name, artists:[lead], album, duration_ms:a.durationInMillis||null, explicit});
+    }
+    tScore.set(k,(tScore.get(k)||0)+1);
+    if(!info.has(lead.id)) info.set(lead.id, lead);
+    score.set(lead.id,(score.get(lead.id)||0)+1);
+    if(!genres.has(lead.id)) genres.set(lead.id,new Set());
+    (a.genreNames||[]).forEach((g: string)=>genres.get(lead.id)!.add(String(g).toLowerCase()));
+    const ak=lead.id+"|"+baseTitle(albumName);
+    albumScore[ak]=(albumScore[ak]||0)+1;
+  });
+  const ranked=[...tScore.entries()].sort((x,y)=>y[1]-x[1]).map(([k,sc])=>({t:tObj.get(k),sc}));
+  const tracks=ranked.slice(0,50).map(x=>x.t);
+  const artists=[...score.entries()].sort((x,y)=>y[1]-x[1]).slice(0,50).map(([id])=>({...info.get(id), genres:[...(genres.get(id)||[])].slice(0,5)}));
+  const genreMap=Object.fromEntries(artists.map(a=>[a.id,a.genres]));
+  (window as any).__appleDebug={plays:plays.length, distinct_songs:tScore.size,
+    top_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${score.get(a.id)} plays): ${a.genres.join(", ")||"no genres"}`),
+    top_songs:tracks.slice(0,15).map((t,i)=>`${i+1}. ${t.name} — ${t.artists[0].name} (${ranked[i].sc} plays)`)};
+  return {affRank:{}, uid:"apple", user:"Apple Music listener", avatar:"", artists, tracks, top100:tracks, allTracks:ranked.map(x=>x.t), albumScore, extraAlbums:[], climber:null, genreMap, range:"recent", apple:true};
 }
 
 // ---------- data → cards ----------
@@ -345,7 +432,7 @@ function buildCards(d){
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
       stats: theirs.length
         ? [["top songs",`${theirs.length}/${tracks.length}`],["share",`${pct}%`],["best song",`#${theirs[0].rank}`]]
-        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],(genre||(a.genres||[])[0])?["genre",cap(genre||a.genres[0])]:["Spotify rank",(d.affRank||{})[a.id]?`#${d.affRank[a.id]}`:"–"]],
+        : [["artist rank",`#1/${artists.length}`],["top artists",artists.length],(genre||(a.genres||[])[0])?["genre",cap(genre||a.genres[0])]:[svc()+" rank",(d.affRank||{})[a.id]?`#${d.affRank[a.id]}`:"–"]],
       flavor: theirs.length
         ? `${theirs.length} of your top ${tracks.length} songs are ${a.name}, so the playlist is basically a ${a.name} fan club with extra steps. Their best track sits at #${theirs[0].rank}, which is either loyalty or a hostage situation.`
         : `${a.name} isn't in your top 50 songs, so you're a fan of the artist, not the playlist. Respectfully, that's a Wrapped gap.`,
@@ -406,7 +493,7 @@ function nameSize(n){ const L=[...n].length; return Math.max(2.6, Math.min(6, +(
 function cardHTML(c){
   const T=TYPES[c.type];
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
-  return `<article class="card" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
+  return `<article class="card" data-k="${c.slot!==undefined?c.slot:c.kind}" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
     ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}" role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
       : `<div class="art${c.kind!=="artist"?" sq":""}"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
@@ -414,7 +501,7 @@ function cardHTML(c){
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
     ${c.flavor?`<div class="flavor">${c.hl?"<b>★ Highlight:</b> ":""}${esc(c.flavor)}</div>`:""}
-    <div class="foot"><span>Spotify Deck Wrapped · ${esc(c.range)}</span><span>${String(c.num).padStart(3,"0")}/${String(c.total).padStart(3,"0")} ★</span></div>
+    <div class="foot"><span>Deck My Wrap · ${YEAR}</span><span>${esc(SITE_LABEL)}</span></div>
   </div></article>`;
 }
 let current=null;
@@ -425,11 +512,11 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<p class="disclaimer"><b>Disclaimer:</b> Spotify’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrapped exactly.</p>`}
-  ${mode==="demo" ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
+  ${mode==="demo" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
+  ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
-    <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><span class="rk">${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+j+1}.</span><div><button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
+    <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><span class="rk">${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+j+1}.</span><div>${noPins() ? `<span>${esc(r.main)}</span>` : `<button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>`}${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
     <button class="btn-line" data-card="${i}">Save ${KIND[c.kind]} card</button></div>`).join("")}</div>`}`;
   showLayout(lastKind);
 }
@@ -445,11 +532,13 @@ const STORY={   // [left, top, width, rotation] in story pixels; every card stay
   strip:   {artist:[360,690,360,0], track:[30,728,320,0], album:[730,728,320,0]},
   fan:     {artist:[335,680,410,0], track:[70,760,330,-12], album:[680,760,330,12]}
 };
+// The big top card: the artist card, or whichever card sits in slot 1 in Create your own
+const isTop=(c: any)=>(c.posKey||c.kind)==="artist";
 function buildStory(layout){
-  const {order}=current, A=order.find(c=>c.kind==="artist")||order[0], pos=STORY[layout]||STORY.portrait, T=TYPES[A.type];
+  const {order}=current, A=order.find(isTop)||order[0], pos=STORY[layout]||STORY.portrait, T=TYPES[A.type];
   const el=document.createElement("div"); el.className="ig ig-story exporting ig-st-"+layout;
-  const cards=[...order].sort((a,b)=>Number(a.kind==="artist")-Number(b.kind==="artist"));   // artist painted last = on top
-  el.innerHTML=cards.map(c=>{ const [l,t,w,r]=pos[c.kind]; return cardHTML(c).replace('<article class="card"',`<article class="card" data-s="1" style-pos="${l},${t},${w},${r}"`); }).join("")
+  const cards=[...order].sort((a,b)=>Number(isTop(a))-Number(isTop(b)));   // artist painted last = on top
+  el.innerHTML=cards.map(c=>{ const [l,t,w,r]=pos[c.posKey||c.kind]; return cardHTML(c).replace('<article class="card"',`<article class="card" data-s="1" style-pos="${l},${t},${w},${r}"`); }).join("")
   ;
   el.querySelectorAll<HTMLElement>("[style-pos]").forEach((n: any)=>{ const [l,t,w,r]=n.getAttribute("style-pos").split(",").map(Number);
     n.style.left=l+"px"; n.style.top=t+"px"; n.style.width=w+"px"; if(r) n.style.transform=`rotate(${r}deg)`; if(n.querySelector(".stage")?.textContent==="Top Artist") n.style.zIndex=2; n.removeAttribute("style-pos"); });
@@ -460,12 +549,12 @@ function buildExport(kind: string, only?: any){
   const {order}=current, el=document.createElement("div"); el.className=`ig ig-${kind} exporting`;
   if(kind==="single") el.innerHTML=cardHTML(only);
   else if(kind!=="portrait") el.innerHTML=order.map(cardHTML).join("");
-  else { const A=order.find(c=>c.kind==="artist"), rest=order.filter(c=>c!==A);
+  else { const A=order.find(isTop), rest=order.filter(c=>c!==A);
     el.innerHTML = A ? `<div class="ig-line ig-top">${cardHTML(A)}</div><div class="ig-line">${rest.map(cardHTML).join("")}</div>` : `<div class="ig-line">${order.map(cardHTML).join("")}</div>`; }
   return el;
 }
 let bgChoice="auto";
-function topTint(){ const A=current.order.find(c=>c.kind==="artist")||current.order[0]; return TYPES[A.type].l; }
+function topTint(){ const A=current.order.find(isTop)||current.order[0]; return TYPES[A.type].l; }
 function paintBg(ctx,W,H){
   if(bgChoice==="transparent") return;
   if(bgChoice==="auto"){ const t=topTint(), g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,t); g.addColorStop(.45,"#fff"); g.addColorStop(.6,"#fff"); g.addColorStop(1,t); ctx.fillStyle=g; }
@@ -496,8 +585,6 @@ async function renderExport(kind: string, only?: any){
     ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
     paintBg(ctx,out.width,out.height);
     ctx.save(); ctx.shadowColor="rgba(0,0,0,.30)"; ctx.shadowBlur=30*sc*k; ctx.shadowOffsetY=14*sc*k; ctx.drawImage(cv,0,-oy*k,cv.width*k,cv.height*k); ctx.restore();
-    ctx.save(); ctx.fillStyle="#313131"; ctx.font=`normal normal 400 ${isStory?14:Math.round(13*sc)}px "Roboto Condensed", system-ui, sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText(SITE_LABEL, out.width/2, isStory?Math.min(cBot*k+41, out.height-30):(cBot-top0+26*sc)*k); ctx.restore();
     return await new Promise(r=>out.toBlob(r,"image/png"));
   } finally { el.remove(); }
 }
@@ -546,9 +633,119 @@ function showLayout(kind){
   lastKind=kind;
   document.querySelectorAll<HTMLElement>(".lay [data-pv]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.pv===kind)));
   const st=$("#stage"); if(!st || !current) return;
-  const el=buildExport(kind); el.classList.add("pv"); st.replaceChildren(el); fitStage(); fitNames(el);   // preview: just the cards; saved image is the 9:16 Story
+  const el=buildExport(kind); el.classList.add("pv"); if(mode==="custom") makeEditable(el); st.replaceChildren(el); fitStage(); fitNames(el);   // preview: just the cards; saved image is the 9:16 Story
   if(toPhotos) setTimeout(()=>getBlob("story:"+kind).catch(()=>{}), 400);
 }
+
+// ---------- Create your own: a three-card deck the user fills in ----------
+// Keep a direct reference to the layout bar: redrawing a panel can detach it, and a lookup would then find nothing
+const BAR=document.getElementById("bar") as HTMLElement, BAR_HOME=BAR.parentElement, BAR_NEXT=BAR.nextElementSibling;
+function restoreBar(){ if(BAR.parentElement!==BAR_HOME) BAR_HOME.insertBefore(BAR, BAR_NEXT); }
+const CUSTOM_KINDS=["artist","track","album"];
+const KIND_LABEL: Record<string,string>={artist:"Artist", track:"Song", album:"Album"};
+let customCards: any[]=[];
+function blankCard(kind: string){
+  const atks=[{name:"First move",dmg:"10",cost:1,text:"Write something here."},{name:"Second move",dmg:"20",cost:2,text:"Write something here."}];
+  const base: Record<string,any>={
+    artist:{stage:"Top Artist", name:"Artist name", strip:"Genre · 2026", stats:[["top songs","0"],["share","0%"],["best song","#1"]], flavor:"Add a line about your year."},
+    track:{stage:"Top Song", name:"Song title", strip:"Genre · 2026", stats:[["rank","#1"],["length","3:00"],["by","Artist"]], flavor:"Add a line about this song."},
+    album:{stage:"Top Album", name:"Album title", strip:"Genre · 2026", stats:[["tracks hit","0/10"],["best rank","#1"],["released","2026"]], flavor:"Add a line about this album."}};
+  return {kind, type:"normal", img:"", fit:undefined, hl:false, hp:YEAR, id:kind, top1:"", runners:[], num:1, total:1, range:String(YEAR), atks:atks.map(a=>({...a})), ...base[kind], stats:base[kind].stats.map((x: any)=>[...x])};
+}
+function cardFor(kind: string, slot: number){ return {...blankCard(kind), slot, posKey: CUSTOM_KINDS[slot]}; }
+function resetCustom(){ customCards=CUSTOM_KINDS.map((k,i)=>cardFor(k,i)); }
+function renderCustom(){
+  $("#out").innerHTML = `
+  <p class="cs-tap"><b>Tap any dashed text, the type icon or the picture to change it.</b></p>
+  <div class="cs-help">
+    <b>How to build your deck</b>
+    <ol>
+      <li>Choose a card type for each slot. Repeats are fine.</li>
+      <li>Click or tap any text on a card to edit it. Press Enter to finish.</li>
+      <li>Click or tap the type icon in the top right of a card to change its type and colour.</li>
+      <li>Click or tap the picture area to add your own image.</li>
+      <li>Pick a layout, then save the photo or save a single card. The footer is fixed.</li>
+    </ol>
+  </div>
+  <div class="cs-slots">${[0,1,2].map(i=>`<div class="cs-row"><span class="cs-label">Card ${i+1}</span>${CUSTOM_KINDS.map(k=>`<button type="button" class="cs-opt" data-cs-slot="${i}" data-cs-kind="${k}" aria-pressed="${customCards[i].kind===k}">${KIND_LABEL[k]}</button>`).join("")}</div>`).join("")}</div>
+  <div id="cs-bar-slot"></div>
+  <div class="dstage" id="stage" aria-live="polite"></div>
+  <div class="cs-save">${[0,1,2].map(i=>`<button class="btn-line" data-card="${i}">Save ${KIND_LABEL[customCards[i].kind].toLowerCase()} card</button>`).join("")}</div>`;
+  $("#cs-bar-slot").appendChild(BAR);
+  rerenderCustom();
+}
+function rerenderCustom(){ current={order:customCards, who:"You"}; showLayout(lastKind); prepIG(); }
+// Turns the preview's text, type icon and image into editable controls (only the preview; saved images are not affected)
+function makeEditable(root: HTMLElement){
+  root.querySelectorAll<HTMLElement>(".card").forEach(card=>{
+    const set=(el: Element|null, f: string, i?: number)=>{ if(!el) return; const h=el as HTMLElement; h.dataset.f=f; if(i!==undefined) h.dataset.i=String(i); h.contentEditable="true"; h.classList.add("ed"); };
+    set(card.querySelector(".stage"),"stage");
+    set(card.querySelector(".name"),"name");
+    set(card.querySelector(".strip"),"strip");
+    card.querySelectorAll(".stats > div").forEach((d,i)=>{ set(d.querySelector(".sk"),"stat-k",i); set(d.querySelector("b"),"stat-v",i); });
+    card.querySelectorAll(".atk").forEach((a,i)=>{ set(a.querySelector("h3"),"atk-name",i); set(a.querySelector(".dmg"),"atk-dmg",i); set(a.querySelector("p"),"atk-text",i); });
+    set(card.querySelector(".flavor"),"flavor");
+    const ico=card.querySelector(".hp .ico") as HTMLElement|null; if(ico){ const wrap=document.createElement("span"); wrap.dataset.ed="type"; wrap.className="ed-btn"; ico.replaceWith(wrap); wrap.appendChild(ico); }
+    const art=card.querySelector(".art") as HTMLElement|null; if(art){ art.dataset.ed="img"; art.classList.add("ed-btn"); }
+  });
+}
+// Text edits: write the new text back to the card, then redraw the preview
+document.addEventListener("focusout", e=>{
+  const el=e.target as HTMLElement;
+  if(mode!=="custom" || !el.classList || !el.classList.contains("ed") || !el.dataset.f) return;
+  const card=el.closest<HTMLElement>(".card"), S=card && customCards[+card.dataset.k]; if(!S) return;
+  const v=el.textContent.replace(/\s+/g," ").trim(), i=+(el.dataset.i||0);
+  switch(el.dataset.f){
+    case "stage": S.stage=v||S.stage; break;
+    case "name": S.name=v||S.name; break;
+    case "strip": S.strip=v.replace(/^.*? type · /,""); break;
+    case "stat-k": S.stats[i][0]=v; break;
+    case "stat-v": S.stats[i][1]=v; break;
+    case "atk-name": S.atks[i].name=v||S.atks[i].name; break;
+    case "atk-dmg": S.atks[i].dmg=v||S.atks[i].dmg; break;
+    case "atk-text": S.atks[i].text=v; break;
+    case "flavor": S.flavor=v; break;
+    default: return;
+  }
+  rerenderCustom();
+});
+document.addEventListener("keydown", e=>{ const el=e.target as HTMLElement; if(e.key==="Enter" && el.classList && el.classList.contains("ed")){ e.preventDefault(); el.blur(); } });
+// Type picker: a popup of all types; the chosen type recolours the card
+function openTypePicker(k: string){
+  document.querySelector(".type-pop")?.remove();
+  const pop=document.createElement("div"); pop.className="type-pop";
+  pop.innerHTML=`<div class="type-box">${Object.keys(TYPES).map(t=>`<button type="button" class="tp" data-type-pick="${t}" data-k="${k}" style="background:${TYPES[t].c};color:${TYPES[t].i}">${cap(t)}</button>`).join("")}</div>`;
+  document.body.appendChild(pop);
+}
+// Image import: a hidden file picker; the photo is shrunk so the saved image stays a sensible size
+let imgKind: number|null=null;
+function imgInput(){
+  let inp=document.getElementById("cs-img") as HTMLInputElement|null;
+  if(!inp){
+    inp=document.createElement("input"); inp.type="file"; inp.accept="image/*"; inp.id="cs-img"; inp.hidden=true; document.body.appendChild(inp);
+    inp.addEventListener("change", ()=>{
+      const f=inp.files?.[0]; inp.value=""; if(!f||!imgKind) return;
+      const k=imgKind, url=URL.createObjectURL(f), im=new Image();
+      im.onload=()=>{ const s=Math.min(1, 900/Math.max(im.width,im.height)); const cv=document.createElement("canvas");
+        cv.width=Math.round(im.width*s); cv.height=Math.round(im.height*s); cv.getContext("2d")!.drawImage(im,0,0,cv.width,cv.height);
+        customCards[k].img=cv.toDataURL("image/jpeg",0.9); URL.revokeObjectURL(url); rerenderCustom(); };
+      im.src=url;
+    });
+  }
+  return inp;
+}
+document.addEventListener("click", e=>{
+  const t=e.target as HTMLElement;
+  const s=t.closest<HTMLElement>("[data-cs-slot]");
+  if(s){ const i=+s.dataset.csSlot, k=s.dataset.csKind; if(customCards[i].kind!==k) customCards[i]=cardFor(k,i); renderCustom(); return; }
+  const pick=t.closest<HTMLElement>("[data-type-pick]");
+  if(pick){ customCards[+pick.dataset.k].type=pick.dataset.typePick; document.querySelector(".type-pop")?.remove(); rerenderCustom(); return; }
+  if(t.classList.contains("type-pop")){ t.remove(); return; }
+  const ty=t.closest<HTMLElement>("[data-ed='type']");
+  if(ty && mode==="custom"){ openTypePicker(ty.closest<HTMLElement>(".card")!.dataset.k); return; }
+  const im=t.closest<HTMLElement>("[data-ed='img']");
+  if(im && mode==="custom"){ imgKind=+im.closest<HTMLElement>(".card")!.dataset.k; imgInput().click(); }
+});
 addEventListener("resize", fitStage);
 // Rendered images are cached per layout so a tap can open the share sheet immediately
 // (phones only allow the share sheet right after a tap).
@@ -609,7 +806,7 @@ function btsExample(range){
 }
 
 // ---------- app flow ----------
-let token=null, mode=null, range="long_term", lfmUser: string|null=null;
+let token=null, mode=null, range="long_term", lfmUser: string|null=null, appleUser: string|null=null;
 let lastData=null, picks={};
 function rerender(){ render(buildCards(applyPicks(lastData)), mode==="demo" ? "BTS" : lastData.user); prepIG(); }
 
@@ -642,7 +839,9 @@ function applyPicks(d){
 function showDebug(){
   const old=$("#debug"); if(old) old.remove();
   if(location.hash!=="#debug") return;
-  const info:any={site:SITE_URL, redirectUri:REDIRECT, mode, signedIn:!!token, range, pageVersion:"vercel"};
+  const info:any={site:SITE_URL, redirectUri:REDIRECT, mode, signedIn:!!(token||lfmUser||appleUser), range, pageVersion:"vercel"};
+  if(window.__lfmDebug && mode==="lastfm") info.lastfm=window.__lfmDebug;
+  if((window as any).__appleDebug && mode==="apple") info.apple=(window as any).__appleDebug;
   if(window.__deckDebug && mode==="spotify") info.spotify=window.__deckDebug;
   const txt=JSON.stringify(info,null,2);
   const box=document.createElement("section"); box.id="debug";
@@ -654,17 +853,28 @@ function showDebug(){
 }
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
 async function show(scroll=true){
-  showErr(""); $("#bar").hidden=false; $("#bar").classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm");
+  showErr("");
+  $("#range-row").hidden=true;
+  if(mode==="custom"){
+    BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
+    $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent="";
+    $("#logout").hidden=false; $("#logout").textContent="Back";
+    renderCustom(); return;
+  }
+  $("#logout").textContent="Sign out"; restoreBar();
+  BAR.hidden=false; BAR.classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm"||mode==="apple");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
-    const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : await loadSpotify(token, range);
+    const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : mode==="apple" ? await loadApple(appleUser) : await loadSpotify(token, range);
+    $("#range-row").hidden = mode==="apple";
     lastData=d; picks={};
     render(buildCards(applyPicks(d)), mode==="demo" ? "BTS" : d.user);
     prepIG();
     showDebug();
     $("#acct").hidden=false; $("#who").textContent=d.user;
     $("#acct-src").textContent = mode==="demo" ? "Example deck:" : "Signed in as";
+    $("#types-note").textContent = mode==="apple" ? "The first genre Apple Music lists for the #1 item’s artist is matched against these keywords. If Apple Music returns no genre, the name decides." : mode==="lastfm" ? "The first tag Last.fm lists for the #1 item’s artist is matched against these keywords. If Last.fm returns no tags, the name decides." : "The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.";
     $("#logout").hidden = mode==="demo";
     const av=$("#av"); av.textContent=""; av.hidden=!d.avatar; av.style.backgroundImage=d.avatar?`url("${encodeURI(d.avatar)}")`:"";
     if(scroll) $("#deck").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
@@ -673,14 +883,17 @@ async function show(scroll=true){
 $("#legend").innerHTML = ORDER.concat("normal").map(t=>`<li><span class="tag" style="background:${tagBg(t)};color:${TYPES[t].i}">${cap(t)}</span><span class="k">${TYPES[t].kw.slice(0,6).join(", ")||"anything unmatched"}</span></li>`).join("");
 $("#login").addEventListener("click", login);
 $("#lastfm-login").addEventListener("click", lastfmLogin);
+$("#apple-login").addEventListener("click", appleLogin);
+$("#create-own").addEventListener("click", ()=>{ mode="custom"; resetCustom(); show(true); });
 syncSpotifyButton();
-$("#logout").addEventListener("click", ()=>{ store.del("ec_token"); store.del("ec_lastfm_user"); token=null; lfmUser=null; mode="demo"; show(false); });
+$("#logout").addEventListener("click", ()=>{ store.del("ec_token"); store.del("ec_lastfm_user"); store.del("ec_apple_token"); token=null; lfmUser=null; appleUser=null; mode="demo"; show(false); });
 document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach((b: any)=>b.addEventListener("click",()=>{ range=b.dataset.r; store.set("ec_range",range); show(); }));
 window.addEventListener("pageshow",()=>{ $("#login").removeAttribute("aria-busy"); $("#login-label").textContent="Continue with Spotify"; $("#lastfm-login").removeAttribute("aria-busy"); $("#lastfm-label").textContent="Continue with Last.fm"; });
 (async()=>{
   try{ token = await handleCallback() || savedToken(); }catch(err){ showErr("Sign-in failed: "+err.message); }
   try{ lfmUser = await handleLastfmCallback() || store.get("ec_lastfm_user"); }catch(err){ showErr("Last.fm sign-in failed: "+err.message); }
-  mode = token ? "spotify" : lfmUser ? "lastfm" : "demo";
-  show(!!(token||lfmUser));
+  appleUser = store.get("ec_apple_token");
+  mode = lfmUser ? "lastfm" : appleUser ? "apple" : token ? "spotify" : "demo";
+  show(!!(token||lfmUser||appleUser));
 })();
 }

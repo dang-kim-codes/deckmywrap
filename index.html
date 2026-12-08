@@ -13,14 +13,14 @@
 <main id="top">
   <section class="intro" id="signin">
     <h1>Your year in music, as a battle deck</h1>
-    <p>Sign in with Spotify or Last.fm and your own top artist, top song and top album become the cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
+    <p>Deck My Wrap turns your own top artist, top song and top album into battle cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
     <div class="signin">
       <div class="sp-col">
       <button class="sso-btn" id="login" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#06210f"/><path d="M6.5 9.2c3.8-1.2 8-.9 11.2 1M7.2 12.3c3.1-.9 6.4-.6 9.1.9M7.9 15.2c2.4-.6 4.9-.4 7 .7" stroke="#1db954" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
         <span id="login-label">Continue with Spotify</span>
       </button>
-      <p class="spotify-note" id="spotify-note">Spotify limits its API and can't be used by the public anymore. If you want access, send me your Spotify email to add to my API developer account. It's only used for that and isn't stored on this site. Sign-in only reads your top artists and tracks.</p>
+      <p class="spotify-note" id="spotify-note">Spotify limits its API and can't be used by the public anymore. If you want access, send me your Spotify email. It's only used to add you to my developer account.</p>
       </div>
       <div class="lfm-col">
       <button class="sso-btn lfm-btn" id="lastfm-login" type="button">
@@ -37,7 +37,14 @@
         </ol>
       </details>
       </div>
+      <div class="apple-col">
+        <button class="sso-btn apple-btn" id="apple-login" type="button">
+          <span id="apple-label">Continue with Apple Music</span>
+        </button>
+        <p class="apple-note">Shows your recent plays only, since Apple doesn’t share play counts or top lists.</p>
+      </div>
     </div>
+    <button class="sso-btn create-btn" id="create-own" type="button">Create your own</button>
     <div class="err" id="err" role="alert"></div>
   </section>
 
@@ -50,10 +57,10 @@
       <button id="logout" type="button">Sign out</button>
     </div>
     <div class="bar" id="bar" hidden>
-      <div class="brow" role="group" aria-labelledby="lbl-range">
+      <div class="brow" id="range-row" role="group" aria-labelledby="lbl-range">
         <span class="blabel" id="lbl-range">Time range</span>
         <div class="bgrp">
-          <button type="button" data-r="long_term" aria-pressed="true">2026 (year)</button>
+          <button type="button" data-r="long_term" aria-pressed="true">2026</button>
           <button type="button" data-r="short_term" aria-pressed="false">Last 4 weeks</button>
           <button type="button" data-r="medium_term" aria-pressed="false">Last 6 months</button>
         </div>
@@ -85,7 +92,7 @@
 
   <section id="types">
     <h2>How types are picked</h2>
-    <p class="note">The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.</p>
+    <p class="note" id="types-note">The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.</p>
     <ul class="legend" id="legend"></ul>
   </section>
 </main>

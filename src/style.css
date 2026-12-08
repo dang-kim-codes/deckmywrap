@@ -196,22 +196,72 @@ section h2{font-size:28px}
 /* keep both sign-in columns in one row on tablets and small laptops */
 @media (max-width:900px){
   .signin{gap:14px}
-  .signin .sso-btn{padding:0 16px;font-size:15px;white-space:nowrap}
+  .signin .sso-btn{padding:10px 16px;font-size:15px;white-space:normal;line-height:1.25;text-align:center;min-height:52px}
 }
 
 /* phones: both sign-in buttons side by side */
 @media (max-width:640px){
   .signin{flex-wrap:nowrap;gap:10px;align-items:flex-start}
   .sp-col,.lfm-col{flex:1 1 0;min-width:0;max-width:none}
-  .signin .sso-btn{flex:1 1 0;min-width:0;min-height:44px;padding:0 10px;gap:6px;font-size:13px;justify-content:center;white-space:nowrap;overflow:hidden}
+  .signin .sso-btn{flex:1 1 0;min-width:0;min-height:44px;padding:8px 10px;gap:6px;font-size:13px;justify-content:center;white-space:normal;line-height:1.25;text-align:center}
   .signin .sso-btn svg{width:18px;height:18px;flex:none}
   .intro .spotify-note{font-size:10px}
 }
 
 /* Last.fm setup help, hidden once signed in like the other intro text */
 .lfm-col{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 0;min-width:0;max-width:440px}
-.lfm-help{margin:12px 0 0;max-width:none;font-size:15px}
+.lfm-help{margin:12px 0 0;max-width:none;font-size:16px;line-height:1.5}
 .lfm-help summary{font-weight:700}
 .lfm-help ol{margin:10px 0 0;padding-left:22px}
 .lfm-help li{margin:6px 0}
 .intro.in .lfm-help{display:none}
+
+/* phones: each sign-in button fills its own column, so the two never overlap */
+@media (max-width:640px){
+  .sp-col .sso-btn,.lfm-col .sso-btn{width:100%;justify-content:center}
+}
+
+/* Apple Music sign-in */
+.apple-btn{background:#fa2d48;color:#fff}.apple-btn:hover{background:#d81f3a}
+.apple-btn[aria-busy=true]{opacity:.7;cursor:progress}
+.apple-col{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 0;min-width:0;max-width:440px}
+.intro .apple-note{font-size:16px;line-height:1.5;margin:8px 0 0;max-width:440px}
+@media (max-width:640px){
+  .apple-col{flex:1 1 0;min-width:0;max-width:none}
+  .apple-col .sso-btn{width:100%;justify-content:center}
+  .signin .sso-btn{white-space:normal;line-height:1.2;text-align:center;min-height:52px;font-size:12px;padding:0 6px}
+  .intro .apple-note{font-size:10px}
+  .lfm-help{font-size:10px}
+}
+
+/* Create your own */
+.create-btn{background:var(--char);color:#fff;margin-top:14px}.create-btn:hover{background:#000}
+.intro.in #create-own{display:none}
+.ed{cursor:text;border-radius:3px}
+.ed:hover{outline:2px dashed rgba(0,0,0,.25);outline-offset:2px}
+.ed:focus{outline:2px solid #1f6feb;outline-offset:2px;background:rgba(255,255,255,.6)}
+.ed-btn{cursor:pointer}.ed-btn:hover{opacity:.8}
+.cs-slots{display:grid;gap:8px;margin:16px 0}
+.cs-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cs-label{font:700 15px Rubik,system-ui,sans-serif;min-width:70px}
+.cs-opt{min-height:40px;padding:0 14px;border-radius:999px;background:var(--tile);color:var(--grey);font:700 15px Rubik,system-ui,sans-serif}
+.cs-opt[aria-pressed=true]{background:var(--char);color:#fff}
+.cs-save{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.type-pop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.type-box{background:#fff;border-radius:12px;padding:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:420px}
+.tp{min-height:44px;border:0;border-radius:999px;font:700 14px Rubik,system-ui,sans-serif;padding:0 10px;cursor:pointer}
+.cs-help{margin:16px 0 0;font-size:16px;line-height:1.5}
+.cs-help b{font-weight:700}
+.cs-help ol{margin:8px 0 0;padding-left:22px}
+.cs-help li{margin:4px 0}
+@media (max-width:640px){.cs-help{font-size:14px}}
+.cs-title{margin:0 0 4px;font-size:clamp(22px,4vw,30px);font-weight:700}
+
+/* Create your own: touch screens have no hover, so editable parts are always marked */
+.cs-tap{display:none;margin:14px 0 0;font-size:14px;background:#fff6d6;border:1px solid #e6c65a;border-radius:10px;padding:8px 10px}
+@media (pointer:coarse){
+  .cs-tap{display:block}
+  .ed,.ed-btn{outline:2px dashed #1f6feb;outline-offset:3px}
+  .ed-btn{position:relative}
+  .ed-btn::after{content:"✎";position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;border-radius:50%;background:#1f6feb;color:#fff;font:700 11px/14px system-ui,sans-serif;text-align:center;border:2px solid #fff;pointer-events:none}
+}
