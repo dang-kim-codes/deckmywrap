@@ -1,6 +1,10 @@
 declare global { interface Window { [key: string]: any } }
 declare const html2canvas: any;
 import "./style.css";
+import { inject } from '@vercel/analytics';
+
+inject();
+
 export {};
 {
 /* SETUP — paste your Spotify Client ID below.

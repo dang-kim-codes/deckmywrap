@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }
