@@ -54,7 +54,6 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .blabel{font:700 15px/40px Rubik,system-ui,sans-serif;color:var(--char)}
 .bar.demo [aria-labelledby=lbl-bg]{display:none!important}
 .intro.in > p:not(.disclaimer),.intro.in .signin{display:none}
-.intro.in > .disclaimer{display:none}
 .disclaimer{font-size:15px!important;color:var(--grey);background:var(--tile);border-radius:8px;padding:10px 14px;width:100%;max-width:none;box-sizing:border-box}
 .pick-note{margin:22px 0 -8px}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px;font-size:13px;color:var(--mute)}.pg{min-height:32px;width:36px;padding:0;border-radius:999px;border:0;background:#fff;color:var(--char);font-size:18px;line-height:1;cursor:pointer}.pg:disabled{opacity:.35;cursor:default}

@@ -219,7 +219,7 @@ async function loadSpotify(token, range){
 }
 
 // ---------- Last.fm data (through api/lastfm-data.js, which holds the key) ----------
-const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
+const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===404) throw new Error("Last.fm data needs the live site. This page can’t reach the server that fetches it."); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
 const lfmList = (j: any, key: string, inner: string) => { const x=j?.[key]?.[inner]; return Array.isArray(x)?x:(x?[x]:[]); };
 async function loadLastfm(user: string, range: string){
   // Each Last.fm period is shown as it is, with no blending.
@@ -520,8 +520,11 @@ function buildCards(d){
 
 // ---------- render ----------
 function placeholderArt(c){
-  const T=TYPES[c.type], init=esc(c.name.replace(/[^A-Za-z0-9가-힣 ]/g,"").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"♪");
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><defs><radialGradient id="g" cx=".3" cy=".25" r="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${T.l}"/><stop offset="1" stop-color="${T.c}"/></radialGradient></defs><rect width="320" height="220" fill="url(#g)"/>${[0,1,2,3,4].map(i=>`<circle cx="${40+i*62}" cy="${175-i*20}" r="${26+i*8}" fill="#fff" opacity="${.1+i*.04}"/>`).join("")}<g transform="translate(222 22) scale(3.4)" opacity=".55"><path d="${T.p}" fill="#fff" fill-rule="evenodd"/></g><text x="34" y="150" font-family="Rubik,Arial,sans-serif" font-weight="900" font-style="italic" font-size="92" fill="#fff" opacity=".92">${init}</text></svg>`;
+  const T=TYPES[c.type], full=shortName(c.name)||"♪", L=[...full].length;
+  // The full name, sized to fit the picture: the same design as before, with the whole name spelled out
+  const fs=Math.max(22, Math.min(92, Math.floor(250/(L*0.6)))), wide=L*0.6*fs>250;
+  const name=`<text x="34" y="150" font-family="Rubik,Arial,sans-serif" font-weight="900" font-style="italic" font-size="${fs}" fill="#fff" opacity=".92"${wide?` textLength="250" lengthAdjust="spacingAndGlyphs"`:""}>${esc(full)}</text>`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><defs><radialGradient id="g" cx=".3" cy=".25" r="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${T.l}"/><stop offset="1" stop-color="${T.c}"/></radialGradient></defs><rect width="320" height="220" fill="url(#g)"/>${[0,1,2,3,4].map(i=>`<circle cx="${40+i*62}" cy="${175-i*20}" r="${26+i*8}" fill="#fff" opacity="${.1+i*.04}"/>`).join("")}<g transform="translate(222 22) scale(3.4)" opacity=".55"><path d="${T.p}" fill="#fff" fill-rule="evenodd"/></g>${name}</svg>`;
   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
 }
 // Card titles drop extras like "(feat. …)", "[Remastered]" or " - Live" and shrink to fit long names.
@@ -533,7 +536,7 @@ function cardHTML(c){
   return `<article class="card" data-k="${c.slot!==undefined?c.slot:c.kind}" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
     ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""} role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
-      : mode==="lastfm" && c.kind!=="artist" ? `<div class="art sq name-art" data-upload="${esc(c.id)}" title="Click to upload your own picture" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</div>`
+      : mode==="lastfm" && c.kind==="album" ? `<div class="art sq name-art" data-upload="${esc(c.id)}" title="Click to upload your own picture" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</div>`
       : `<div class="art${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""}><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
@@ -550,8 +553,7 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
-  ${mode==="lastfm" ? `<div class="note cover-note"><p><b>Covers:</b> Last.fm’s API doesn’t provide pictures, so Deck My Wrap adds a cover to your top album automatically, from MusicBrainz and the Cover Art Archive. To change it, tap “Find cover for album” and pick another. Songs and albums without a cover show their name.</p><p><b>Your own pictures:</b> click any picture on the cards to upload your own photo.</p></div>` : ""}
+  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
   ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
@@ -970,9 +972,16 @@ function showDebug(){
   $("#dbg-copy").addEventListener("click",async e=>{ try{ await navigator.clipboard.writeText(txt); e.target.textContent="Copied"; }catch{ e.target.textContent="Select the text and copy it"; } });
 }
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
+// The disclaimer sits under the page title, above the cards
+function setDisclaimer(){
+  const el=$("#disclaimer");
+  const txt = mode==="lastfm" ? `<b>Disclaimer:</b> Last.fm’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Last.fm Wrapped exactly.` : "";
+  el.innerHTML=txt; el.hidden=!txt;
+  $("#cover-note").hidden = mode!=="lastfm";
+}
 async function show(scroll=true){
   showErr("");
-  $("#range-row").hidden=true; $("#lfm-range-row").hidden=true;
+  $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#disclaimer").hidden=true; $("#cover-note").hidden=true;
   if(mode==="custom"){
     BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
     $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent="";
@@ -991,6 +1000,7 @@ async function show(scroll=true){
     $("#lfm-range-row").hidden = mode!=="lastfm";
     lastData=d; picks={};
     render(buildCards(applyPicks(d)), mode==="demo" ? "BTS" : d.user);
+    setDisclaimer();
     prepIG();
     if(mode==="lastfm") autoCovers();
     showDebug();
