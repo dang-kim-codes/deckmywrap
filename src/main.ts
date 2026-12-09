@@ -221,6 +221,18 @@ async function loadSpotify(token, range){
 // ---------- Last.fm data (through api/lastfm-data.js, which holds the key) ----------
 const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===404) throw new Error("Last.fm data needs the live site. This page can’t reach the server that fetches it."); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
 const lfmList = (j: any, key: string, inner: string) => { const x=j?.[key]?.[inner]; return Array.isArray(x)?x:(x?[x]:[]); };
+// Picks one of the four lines per card, never the same line as the last visit
+function nextQuips(){
+  let prev: Record<string,number> = {};
+  try{ prev = JSON.parse(localStorage.getItem("ec_quip")||"{}") || {}; }catch{}
+  const next: Record<string,number> = {};
+  for(const k of ["artist","track","album"]){
+    const p=typeof prev[k]==="number" ? prev[k] : -1;
+    next[k] = p<0 ? Math.floor(Math.random()*4) : (p + 1 + Math.floor(Math.random()*3)) % 4;
+  }
+  try{ localStorage.setItem("ec_quip", JSON.stringify(next)); }catch{}
+  return next;
+}
 async function loadLastfm(user: string, range: string){
   // Each Last.fm period is shown as it is, with no blending.
   const period = LASTFM_PERIODS.includes(range) ? range : "overall";
@@ -278,7 +290,7 @@ async function loadLastfm(user: string, range: string){
   artistL.forEach((x: any)=>{ lfmPlays.artist[aid(x.name)]=Number(x.playcount)||0; });
   trackL.forEach((x: any)=>{ lfmPlays.track[tKey(x)]=Number(x.playcount)||0; });
   lfmList(AL,"topalbums","album").forEach((x: any)=>{ lfmPlays.album[aid(x.artist?.name||"")+"|"+baseTitle(x.name)]=Number(x.playcount)||0; });
-  return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true, lfmPlays};
+  return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true, lfmPlays, quipIdx:nextQuips()};
 }
 
 // ---------- Apple Music (MusicKit JS). Apple only shares recent plays, so this is the "Recent plays" view. ----------
@@ -400,11 +412,18 @@ function albumQuips(tracks, albumList){
 function lastfmCards(d: any, out: any, tracks: any[], artists: any[], albumList: any[]){
   const P=d.lfmPlays, fmt=(n: number)=>n.toLocaleString("en-US"), uniq=new Set(tracks.flatMap(t=>(t.artists||[]).map((a: any)=>a.id))).size;
   const tags=(id: string)=>(d.genreMap?.[id]||[]).slice(0,2).map((g: string)=>cap(g));
+  // Each load picks a line different from the last visit's (kept for this load, so paging doesn't change the text)
+  d.quipIdx ??= nextQuips();
+  const quip=(k: string, lines: string[])=>lines[d.quipIdx[k]%lines.length];
   if(out.artist && artists[0]){
     const a=artists[0], n=P.artist[a.id]||0, g=tags(a.id);
     out.artist.strip=[g.length?g.join(", "):"No tags", `#1 of ${artists.length} artists`, "All time"].join(" · ");
     out.artist.stats=[["plays", fmt(n)], ["genre", g[0]||"–"], ["artists", artists.length]];
-    out.artist.flavor=`${a.name} has ${fmt(n)} plays on Last.fm. Tagged as ${(d.genreMap?.[a.id]||[]).join(", ")||"no tags yet"}.`;
+    out.artist.flavor=quip("artist", [
+      `${a.name} has ${fmt(n)} plays on Last.fm. That's not a phase, that's a whole personality.`,
+      `${fmt(n)} plays for ${a.name}. Touching grass was an option, and you said no.`,
+      `${fmt(n)} plays and counting. ${a.name} isn't your favorite artist, ${a.name} is your entire mood.`,
+      `Your ${fmt(n)} plays on ${a.name} say it all: no thoughts, just vibes, zero regrets.`]);
     out.artist.runners=artists.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.artist[x.id]||0)} plays · ${tags(x.id)[0]||"no tags"}`}));
   }
   if(out.track && tracks[0]){
@@ -412,14 +431,22 @@ function lastfmCards(d: any, out: any, tracks: any[], artists: any[], albumList:
     const same=tracks.filter((x: any)=>x.artists?.some((z: any)=>z.name===lead)).length;
     out.track.strip=[lead, "All time"].join(" · ");
     out.track.stats=[["plays", fmt(n)], ["rank", `#1/${tracks.length}`], ["artist songs", same]];
-    out.track.flavor=`${fmt(n)} plays on Last.fm. Your top 50 songs cover ${uniq} artists.`;
+    out.track.flavor=quip("track", [
+      `You played this song ${fmt(n)} times. Your top 50 songs cover ${uniq} artists, so your taste is all over the place, and that's a good thing.`,
+      `${fmt(n)} plays on this one. Your top 50 songs come from ${uniq} artists. Your playlist is a whole situation.`,
+      `${fmt(n)} replays. This song on repeat, and honestly it is giving main character.`,
+      `Your top 50 songs span ${uniq} artists, and this one got ${fmt(n)} plays. You ate, left no crumbs, and then played it again.`]);
     out.track.runners=tracks.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.track[x.id]||0)} plays · ${x.artists?.[0]?.name||""}`}));
   }
   if(out.album && albumList[0]){
     const top=albumList[0], al=top.al, lead=al.artists?.[0]?.name||"", n=P.album[top.key]||0;
     out.album.strip=[lead, "All time"].join(" · ");
     out.album.stats=[["plays", fmt(n)], ["rank", `#1/${albumList.length}`], ["albums", albumList.length]];
-    out.album.flavor=`${al.name} has ${fmt(n)} plays on Last.fm.`;
+    out.album.flavor=quip("album", [
+      `${fmt(n)} plays on ${al.name}, and not one skip. The skip button is lonely and it's your fault.`,
+      `${al.name} has ${fmt(n)} plays. Full album listeners only, no shuffle, no mercy.`,
+      `${fmt(n)} plays and still no skips on ${al.name}. Commitment is giving.`,
+      `${al.name} has ${fmt(n)} plays. The album is the moodboard and you are the aesthetic.`]);
     out.album.runners=albumList.slice(1,50).map((x: any)=>({id:x.key, main:x.al.name, sub:`${fmt(P.album[x.key]||0)} plays`}));
   }
 }
@@ -553,7 +580,7 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
+  ${mode==="demo" || mode==="lastfm" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
   ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
@@ -972,17 +999,10 @@ function showDebug(){
   $("#dbg-copy").addEventListener("click",async e=>{ try{ await navigator.clipboard.writeText(txt); e.target.textContent="Copied"; }catch{ e.target.textContent="Select the text and copy it"; } });
 }
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
-// The disclaimer sits under the page title, above the cards
-function setDisclaimer(){
-  const el=$("#disclaimer");
-  const txt = mode==="lastfm" ? `<b>Disclaimer:</b> Last.fm’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Last.fm Wrapped exactly.` : "";
-  el.innerHTML=txt; el.hidden=!txt;
-  $("#cover-note").hidden = mode!=="lastfm";
-}
 async function show(scroll=true){
   showErr("");
-  $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#disclaimer").hidden=true; $("#cover-note").hidden=true;
   if(mode==="custom"){
+    $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#cover-note").hidden=true;
     BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
     $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent="";
     $("#logout").hidden=false; $("#logout").textContent="Back";
@@ -993,14 +1013,15 @@ async function show(scroll=true){
   if(mode!=="lastfm" && LASTFM_PERIODS.includes(range) && !["short_term","medium_term","long_term"].includes(range)) range="long_term";
   BAR.hidden=false; BAR.classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm"||mode==="apple");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
+  // Set the time range rows before loading, so they don't blink out on each click
+  $("#range-row").hidden = mode==="apple" || mode==="lastfm";
+  $("#lfm-range-row").hidden = mode!=="lastfm";
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
     const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : mode==="apple" ? await loadApple(appleUser) : await loadSpotify(token, range);
-    $("#range-row").hidden = mode==="apple" || mode==="lastfm";
-    $("#lfm-range-row").hidden = mode!=="lastfm";
     lastData=d; picks={};
     render(buildCards(applyPicks(d)), mode==="demo" ? "BTS" : d.user);
-    setDisclaimer();
+    $("#cover-note").hidden = mode!=="lastfm";
     prepIG();
     if(mode==="lastfm") autoCovers();
     showDebug();
