@@ -272,7 +272,12 @@ async function loadLastfm(user: string, range: string){
     top_albums_period:lfmList(AL,"topalbums","album").slice(0,15).map((x: any,i: number)=>`${i+1}. ${lname(x)} (${x.playcount} plays)`),
     artist_genres:artists.slice(0,15).map((a: any)=>`${a.name}: ${(a.genres||[]).join(", ")||"no tags"}`),
     deck_artists_top5:artists.slice(0,5).map((a: any)=>a.name)};
-  return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true};
+  // Play counts from Last.fm, shown on the cards
+  const lfmPlays={artist:{} as Record<string,number>, track:{} as Record<string,number>, album:{} as Record<string,number>};
+  artistL.forEach((x: any)=>{ lfmPlays.artist[aid(x.name)]=Number(x.playcount)||0; });
+  trackL.forEach((x: any)=>{ lfmPlays.track[tKey(x)]=Number(x.playcount)||0; });
+  lfmList(AL,"topalbums","album").forEach((x: any)=>{ lfmPlays.album[aid(x.artist?.name||"")+"|"+baseTitle(x.name)]=Number(x.playcount)||0; });
+  return {affRank, uid:user, user, avatar:"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, extraAlbums, climber:null, genreMap, range, lastfm:true, lfmPlays};
 }
 
 // ---------- Apple Music (MusicKit JS). Apple only shares recent plays, so this is the "Recent plays" view. ----------
@@ -390,11 +395,40 @@ function albumQuips(tracks, albumList){
   if(singles>=5) q.push(`${singles} of your top ${N} are singles. Why commit to an album when you can speed-date?`);
   return q.slice(0,2).join(" ");
 }
+// Last.fm cards: plays and genre tags instead of the Spotify-only facts
+function lastfmCards(d: any, out: any, tracks: any[], artists: any[], albumList: any[]){
+  const P=d.lfmPlays, fmt=(n: number)=>n.toLocaleString("en-US"), uniq=new Set(tracks.flatMap(t=>(t.artists||[]).map((a: any)=>a.id))).size;
+  const tags=(id: string)=>(d.genreMap?.[id]||[]).slice(0,2).map((g: string)=>cap(g));
+  if(out.artist && artists[0]){
+    const a=artists[0], n=P.artist[a.id]||0, g=tags(a.id);
+    out.artist.strip=[g.length?g.join(", "):"No tags", `#1 of ${artists.length} artists`, "All time"].join(" · ");
+    out.artist.stats=[["plays", fmt(n)], ["genre", g[0]||"–"], ["artists", artists.length]];
+    out.artist.flavor=`${a.name} has ${fmt(n)} plays on Last.fm. Tagged as ${(d.genreMap?.[a.id]||[]).join(", ")||"no tags yet"}.`;
+    out.artist.runners=artists.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.artist[x.id]||0)} plays · ${tags(x.id)[0]||"no tags"}`}));
+  }
+  if(out.track && tracks[0]){
+    const t=tracks[0], lead=t.artists?.[0]?.name||"", n=P.track[t.id]||0;
+    const same=tracks.filter((x: any)=>x.artists?.some((z: any)=>z.name===lead)).length;
+    out.track.strip=[lead, "All time"].join(" · ");
+    out.track.stats=[["plays", fmt(n)], ["rank", `#1/${tracks.length}`], ["artist songs", same]];
+    out.track.flavor=`${fmt(n)} plays on Last.fm. Your top 50 songs cover ${uniq} artists.`;
+    out.track.runners=tracks.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.track[x.id]||0)} plays · ${x.artists?.[0]?.name||""}`}));
+  }
+  if(out.album && albumList[0]){
+    const top=albumList[0], al=top.al, lead=al.artists?.[0]?.name||"", n=P.album[top.key]||0;
+    out.album.strip=[lead, "All time"].join(" · ");
+    out.album.stats=[["plays", fmt(n)], ["rank", `#1/${albumList.length}`], ["albums", albumList.length]];
+    out.album.flavor=`${al.name} has ${fmt(n)} plays on Last.fm.`;
+    out.album.runners=albumList.slice(1,50).map((x: any)=>({id:x.key, main:x.al.name, sub:`${fmt(P.album[x.key]||0)} plays`}));
+  }
+}
+// Covers picked with "Find cover", by item id (song or album). Kept in memory for this visit.
+let imgOverride: Record<string,string>={};
 function buildCards(d){
   const {artists,tracks,genreMap,range,albumPick}=d;
   const top100=d.top100||tracks;
   if(!artists.length && !tracks.length) throw new Error("No top items for this period. Try a longer range.");
-  const rangeTxt=RANGE_LABEL[range];
+  const rangeTxt=d.lastfm?"All time":RANGE_LABEL[range];
   const years=tracks.map(t=>yr(t.album?.release_date)).filter(Boolean);
   const avgYear=years.length?Math.round(years.reduce((a,b)=>a+b,0)/years.length):null;
   const uniqArtists=new Set(tracks.flatMap(t=>(t.artists||[]).map(a=>a.id))).size;
@@ -477,6 +511,8 @@ function buildCards(d){
       flavor:al.highlight||albumQuips(tracks, albumList)||facts.join(" "),
       id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
   }
+  if(d.lfmPlays) lastfmCards(d, out, tracks, artists, albumList);
+  for(const k of ["track","album"]) if(out[k] && imgOverride[out[k].id]) out[k].img=imgOverride[out[k].id];
   for(const c of Object.values(out)) c.range=rangeTxt;
   return {cards:out, stats:{tracks:tracks.length, artists:artists.length, releases:albumList.length}};
 }
@@ -512,7 +548,8 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
+  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="track">Find cover for song</button><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
+  ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
@@ -636,6 +673,55 @@ function showLayout(kind){
   const el=buildExport(kind); el.classList.add("pv"); if(mode==="custom") makeEditable(el); st.replaceChildren(el); fitStage(); fitNames(el);   // preview: just the cards; saved image is the 9:16 Story
   if(toPhotos) setTimeout(()=>getBlob("story:"+kind).catch(()=>{}), 400);
 }
+
+// ---------- Find cover: MusicBrainz finds the release, the Cover Art Archive has the picture ----------
+const MB="https://musicbrainz.org/ws/2", CAA="https://coverartarchive.org";
+const mbGet=(path: string)=>fetch(MB+path+"&fmt=json").then(r=>r.ok?r.json():null).catch(()=>null);
+const luceneQ=(s: string)=>String(s).replace(/["\\]/g,"");
+async function caaImage(rgid: string){
+  const j=await fetch(`${CAA}/release-group/${rgid}`).then(r=>r.ok?r.json():null).catch(()=>null);
+  const img=j?.images?.find((i: any)=>i.front)||j?.images?.[0];
+  return img ? (img.thumbnails?.large||img.thumbnails?.["500"]||img.image) : null;
+}
+async function findCovers(kind: string){
+  const c=current?.order?.find((x: any)=>x.kind===kind); if(!c) return;
+  const artist=String(c.strip||"").split(" · ")[0].trim();
+  const title=shortName(c.name);
+  let rgids: {rgid:string,label:string}[]=[];
+  if(kind==="album"){
+    const j=await mbGet(`/release-group/?query=${encodeURIComponent(`releasegroup:"${luceneQ(title)}" AND artist:"${luceneQ(artist)}"`)}&limit=5`);
+    rgids=(j?.["release-groups"]||[]).map((r: any)=>({rgid:r.id, label:`${r.title} — ${r["artist-credit"]?.[0]?.name||artist}`}));
+  } else {
+    const j=await mbGet(`/recording/?query=${encodeURIComponent(`recording:"${luceneQ(title)}" AND artist:"${luceneQ(artist)}"`)}&limit=5`);
+    const seen=new Set<string>();
+    (j?.recordings||[]).forEach((rec: any)=>(rec.releases||[]).forEach((rel: any)=>{ const g=rel["release-group"]; if(g && !seen.has(g.id)){ seen.add(g.id); rgids.push({rgid:g.id, label:`${g.title||rel.title} — ${artist}`}); } }));
+  }
+  const found: {url:string,label:string}[]=[];
+  for(const r of rgids.slice(0,8)){ if(found.length>=4) break; const url=await caaImage(r.rgid); if(url) found.push({url,label:r.label}); }
+  showCoverPicker(c.id, found);
+}
+function showCoverPicker(itemId: string, found: {url:string,label:string}[]){
+  document.querySelector(".cover-pop")?.remove();
+  const pop=document.createElement("div"); pop.className="type-pop cover-pop";
+  pop.innerHTML=`<div class="type-box cover-box"><b>Pick a cover</b>${found.length ? `<div class="cover-grid">${found.map((f,i)=>`<button type="button" class="cover-opt" data-cover-pick="${i}"><img src="${esc(f.url)}" alt=""><span>${esc(f.label)}</span></button>`).join("")}</div>` : `<p>No covers found for this song or album. Try the other button, or upload your own picture.</p>`}<button type="button" class="btn-line" data-cover-close>Close</button></div>`;
+  (pop as any).__found=found; (pop as any).__item=itemId;
+  document.body.appendChild(pop);
+}
+async function pickCover(item: string, url: string){
+  // through the server proxy, so the picture can be read when the photo is saved
+  const r=await fetch("/api/cover-image?url="+encodeURIComponent(url)); if(!r.ok) throw new Error("Couldn't load that cover.");
+  const blob=await r.blob();
+  imgOverride[item]=await new Promise<string>((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result)); fr.onerror=()=>rej(new Error("Couldn't read that cover.")); fr.readAsDataURL(blob); });
+}
+document.addEventListener("click", async e=>{
+  const t=e.target as HTMLElement;
+  const cb=t.closest<HTMLElement>("[data-cover]");
+  if(cb){ cb.setAttribute("aria-busy","true"); try{ await findCovers(cb.dataset.cover); }catch{ showErr("Couldn't look up covers right now."); } finally{ cb.removeAttribute("aria-busy"); } return; }
+  if(t.closest("[data-cover-close]")){ document.querySelector(".cover-pop")?.remove(); return; }
+  const pk=t.closest<HTMLElement>("[data-cover-pick]");
+  if(pk){ const pop=document.querySelector(".cover-pop") as any; if(!pop) return; const f=pop.__found[+pk.dataset.coverPick];
+    try{ await pickCover(pop.__item, f.url); pop.remove(); rerender(); }catch(err: any){ showErr(err.message||"Couldn't use that cover."); } }
+});
 
 // ---------- Create your own: a three-card deck the user fills in ----------
 // Keep a direct reference to the layout bar: redrawing a panel can detach it, and a lookup would then find nothing
