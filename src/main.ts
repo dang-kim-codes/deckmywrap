@@ -550,7 +550,7 @@ function placeholderArt(c){
 }
 // Card titles drop extras like "(feat. …)", "[Remastered]" or " - Live" and shrink to fit long names.
 function shortName(n){ return String(n||"").trim() || String(n||""); }  // full metadata, as Spotify provides it; long names shrink to fit
-function nameSize(n){ const L=[...n].length; return Math.max(2.6, Math.min(6, +(35/(L*0.62)).toFixed(2))); }
+function nameSize(n){ const L=[...n].length; return Math.max(4.2, Math.min(6, +(35/(L*0.62)).toFixed(2))); }   // legible minimum; long names wrap onto two lines
 // Spotify cards link their artwork back to the album, song or artist on Spotify
 function artLink(c, inner){
   return c.url ? `<a class="art-link" href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(c.name)} on Spotify">${inner}</a>` : inner;
@@ -579,9 +579,10 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" || mode==="lastfm" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
-  ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrap exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrap data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrap exactly.</p>`}
+  ${mode==="demo" || mode==="lastfm" || mode==="spotify" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
+  ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrap exactly.</p>` : ""}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrap? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
+  ${mode==="spotify" ? `<p class="note sp-note">Music data from <img class="sp-logo-inline" src="./spotify-logo-black.svg" alt="Spotify" width="73" height="20">. To disconnect, click Sign out here, then remove Deck My Wrap at <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a>.</p>` : ""}
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
     <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><span class="rk">${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+j+1}.</span><div>${noPins() ? `<span>${esc(r.main)}</span>` : `<button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>`}${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
@@ -631,13 +632,7 @@ function paintBg(ctx,W,H){
 }
 function isDarkBg(){ if(bgChoice==="auto"||bgChoice==="transparent") return false; const n=parseInt(bgChoice.slice(1),16); return (0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))<140; }
 function fitNames(root: ParentNode){
-  root.querySelectorAll(".card").forEach((card: Element)=>{
-    const n=card.querySelector(".name") as HTMLElement, hp=card.querySelector(".hp") as HTMLElement; if(!n||!hp) return;
-    const textW=()=>{ const r=document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width; };
-    const avail=()=>hp.getBoundingClientRect().left - n.getBoundingClientRect().left - 6;
-    let px=parseFloat(getComputedStyle(n).fontSize);
-    for(let i=0;i<20 && textW()>avail() && px>8;i++){ px*=0.94; n.style.fontSize=px+"px"; }
-  });
+  // Names wrap onto up to two lines, so no shrinking is needed here
 }
 async function renderExport(kind: string, only?: any){
   if(!current || !window.html2canvas) return null;
@@ -1008,12 +1003,18 @@ function showDebug(){
   $("#dbg-copy").addEventListener("click",async e=>{ try{ await navigator.clipboard.writeText(txt); e.target.textContent="Copied"; }catch{ e.target.textContent="Select the text and copy it"; } });
 }
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
+// Spotify decks: the disclaimer sits under the title divider
+function setSpotifyDisclaimer(){
+  const el=$("#disclaimer");
+  const txt = mode==="spotify" ? `<b>Disclaimer:</b> Spotify’s API doesn’t provide additional info used in Wrap data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrap exactly.` : "";
+  el.innerHTML=txt; el.hidden=!txt;
+}
 async function show(scroll=true){
   showErr("");
   if(mode==="custom"){
-    $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#cover-note").hidden=true; $("#sp-note").hidden=true;
+    $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#cover-note").hidden=true; $("#disclaimer").hidden=true;
     BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
-    $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent="";
+    $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent=""; $("#example-line").hidden=true;
     $("#logout").hidden=false; $("#logout").textContent="Back";
     renderCustom(); return;
   }
@@ -1025,7 +1026,7 @@ async function show(scroll=true){
   // Set the time range rows before loading, so they don't blink out on each click
   $("#range-row").hidden = mode==="apple" || mode==="lastfm";
   $("#lfm-range-row").hidden = mode!=="lastfm";
-  $("#sp-note").hidden = mode!=="spotify";
+  setSpotifyDisclaimer();
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
     const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : mode==="apple" ? await loadApple(appleUser) : await loadSpotify(token, range);
@@ -1035,7 +1036,9 @@ async function show(scroll=true){
     prepIG();
     if(mode==="lastfm") autoCovers();
     showDebug();
-    $("#acct").hidden=false; $("#who").textContent=d.user;
+    // Signed-in decks show the account under the title; the example deck shows its name above the time range instead
+    $("#acct").hidden = mode==="demo"; $("#who").textContent=d.user;
+    $("#example-line").hidden = mode!=="demo"; $("#example-who").textContent=d.user;
     $("#acct-src").textContent = mode==="demo" ? "Example deck:" : "Signed in as";
     $("#types-note").textContent = mode==="apple" ? "The first genre Apple Music lists for the #1 item’s artist is matched against these keywords. If Apple Music returns no genre, the name decides." : mode==="lastfm" ? "The first tag Last.fm lists for the #1 item’s artist is matched against these keywords. If Last.fm returns no tags, the name decides." : "The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.";
     $("#logout").hidden = mode==="demo";
