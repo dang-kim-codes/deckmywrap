@@ -90,7 +90,8 @@ async function handleCallback(){
 // swaps it for the username using the secret, so the secret never reaches the browser.
 // Last.fm's time ranges differ from Spotify's. Used once Last.fm data is shown:
 // Spotify "last 4 weeks" → Last.fm "1month", "last 6 months" → "6month", "all time" → "overall".
-const LASTFM_PERIOD: Record<string,string> = { short_term:"1month", medium_term:"6month", long_term:"overall" };
+const LASTFM_PERIODS = ["overall","12month","6month","3month","1month","7day"];
+const LASTFM_LABEL: Record<string,string> = { overall:"All time", "12month":"Last 12 months", "6month":"Last 6 months", "3month":"Last 3 months", "1month":"Last month", "7day":"Last 7 days" };
 function lastfmLogin(){
   // The server (api/lastfm-login.js) adds the API key, so nothing secret or key-like is in the page.
   $("#lastfm-login").setAttribute("aria-busy","true"); $("#lastfm-label").textContent="Redirecting to Last.fm…";
@@ -221,9 +222,9 @@ async function loadSpotify(token, range){
 const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
 const lfmList = (j: any, key: string, inner: string) => { const x=j?.[key]?.[inner]; return Array.isArray(x)?x:(x?[x]:[]); };
 async function loadLastfm(user: string, range: string){
-  // Same blend as Spotify: the 2026 view counts the past year, with the last six months as a small boost.
-  const period = LASTFM_PERIOD[range] || "overall";
-  const blend = range==="long_term";
+  // Each Last.fm period is shown as it is, with no blending.
+  const period = LASTFM_PERIODS.includes(range) ? range : "overall";
+  const blend = false;
   const get = (method: string, p: string) => lfm({method, user, period:p, limit:"50"});
   const [A, A2, L, M, AL] = await Promise.all([
     get("user.gettopartists", period),
@@ -428,7 +429,7 @@ function buildCards(d){
   const {artists,tracks,genreMap,range,albumPick}=d;
   const top100=d.top100||tracks;
   if(!artists.length && !tracks.length) throw new Error("No top items for this period. Try a longer range.");
-  const rangeTxt=d.lastfm?"All time":RANGE_LABEL[range];
+  const rangeTxt=d.lastfm?(LASTFM_LABEL[range]||"All time"):RANGE_LABEL[range];
   const years=tracks.map(t=>yr(t.album?.release_date)).filter(Boolean);
   const avgYear=years.length?Math.round(years.reduce((a,b)=>a+b,0)/years.length):null;
   const uniqArtists=new Set(tracks.flatMap(t=>(t.artists||[]).map(a=>a.id))).size;
@@ -549,6 +550,7 @@ function render(built, who){
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
   ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="track">Find cover for song</button><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
+  ${mode==="lastfm" ? `<div class="note cover-note"><p><b>Covers:</b> Last.fm’s API doesn’t provide pictures, so Deck My Wrap adds a cover to your top song and album automatically, from MusicBrainz and the Cover Art Archive. To change one, tap “Find cover for song” or “Find cover for album”, then pick another from the list.</p></div>` : ""}
   ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
@@ -683,8 +685,8 @@ async function caaImage(rgid: string){
   const img=j?.images?.find((i: any)=>i.front)||j?.images?.[0];
   return img ? (img.thumbnails?.large||img.thumbnails?.["500"]||img.image) : null;
 }
-async function findCovers(kind: string){
-  const c=current?.order?.find((x: any)=>x.kind===kind); if(!c) return;
+async function coverChoices(kind: string){
+  const c=current?.order?.find((x: any)=>x.kind===kind); if(!c) return null;
   const artist=String(c.strip||"").split(" · ")[0].trim();
   const title=shortName(c.name);
   let rgids: {rgid:string,label:string}[]=[];
@@ -698,12 +700,22 @@ async function findCovers(kind: string){
   }
   const found: {url:string,label:string}[]=[];
   for(const r of rgids.slice(0,8)){ if(found.length>=4) break; const url=await caaImage(r.rgid); if(url) found.push({url,label:r.label}); }
-  showCoverPicker(c.id, found);
+  return {c, found};
+}
+async function findCovers(kind: string){ const r=await coverChoices(kind); if(r) showCoverPicker(r.c.id, r.found); }
+// Last.fm gives no pictures, so the best match is filled in for the top song and album. Users can change it with Find cover.
+const autoCovered=new Set<string>();
+async function autoCovers(){
+  for(const kind of ["track","album"]){
+    const c=current?.order?.find((x: any)=>x.kind===kind); if(!c || imgOverride[c.id] || autoCovered.has(c.id)) continue;
+    autoCovered.add(c.id);
+    try{ const r=await coverChoices(kind); if(r && r.found[0] && !imgOverride[r.c.id]){ await pickCover(r.c.id, r.found[0].url); rerender(); } }catch{}
+  }
 }
 function showCoverPicker(itemId: string, found: {url:string,label:string}[]){
   document.querySelector(".cover-pop")?.remove();
   const pop=document.createElement("div"); pop.className="type-pop cover-pop";
-  pop.innerHTML=`<div class="type-box cover-box"><b>Pick a cover</b>${found.length ? `<div class="cover-grid">${found.map((f,i)=>`<button type="button" class="cover-opt" data-cover-pick="${i}"><img src="${esc(f.url)}" alt=""><span>${esc(f.label)}</span></button>`).join("")}</div>` : `<p>No covers found for this song or album. Try the other button, or upload your own picture.</p>`}<button type="button" class="btn-line" data-cover-close>Close</button></div>`;
+  pop.innerHTML=`<div class="type-box cover-box"><b>Pick a cover</b>${found.length ? `<div class="cover-grid">${found.map((f,i)=>`<button type="button" class="cover-opt" data-cover-pick="${i}"><img src="${esc(f.url)}" alt=""><span>${esc(f.label)}</span></button>`).join("")}</div>` : `<p>No covers found for this song or album. Try the other button, or keep the card as it is.</p>`}<button type="button" class="btn-line" data-cover-close>Close</button></div>`;
   (pop as any).__found=found; (pop as any).__item=itemId;
   document.body.appendChild(pop);
 }
@@ -940,7 +952,7 @@ function showDebug(){
 addEventListener("hashchange", ()=>{ showDebug(); syncSpotifyButton(); });
 async function show(scroll=true){
   showErr("");
-  $("#range-row").hidden=true;
+  $("#range-row").hidden=true; $("#lfm-range-row").hidden=true;
   if(mode==="custom"){
     BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
     $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent="";
@@ -948,15 +960,19 @@ async function show(scroll=true){
     renderCustom(); return;
   }
   $("#logout").textContent="Sign out"; restoreBar();
+  if(mode==="lastfm" && !LASTFM_PERIODS.includes(range)) range="overall";
+  if(mode!=="lastfm" && LASTFM_PERIODS.includes(range) && !["short_term","medium_term","long_term"].includes(range)) range="long_term";
   BAR.hidden=false; BAR.classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm"||mode==="apple");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
   $("#out").innerHTML=`<div class="loading">Opening your deck…</div>`;
   try{
     const d = mode==="demo" ? btsExample(range) : mode==="lastfm" ? await loadLastfm(lfmUser, range) : mode==="apple" ? await loadApple(appleUser) : await loadSpotify(token, range);
-    $("#range-row").hidden = mode==="apple";
+    $("#range-row").hidden = mode==="apple" || mode==="lastfm";
+    $("#lfm-range-row").hidden = mode!=="lastfm";
     lastData=d; picks={};
     render(buildCards(applyPicks(d)), mode==="demo" ? "BTS" : d.user);
     prepIG();
+    if(mode==="lastfm") autoCovers();
     showDebug();
     $("#acct").hidden=false; $("#who").textContent=d.user;
     $("#acct-src").textContent = mode==="demo" ? "Example deck:" : "Signed in as";
