@@ -418,35 +418,38 @@ function lastfmCards(d: any, out: any, tracks: any[], artists: any[], albumList:
   if(out.artist && artists[0]){
     const a=artists[0], n=P.artist[a.id]||0, g=tags(a.id);
     out.artist.strip=[g.length?g.join(", "):"No tags", `#1 of ${artists.length} artists`, "All time"].join(" · ");
-    out.artist.stats=[["plays", fmt(n)], ["genre", g[0]||"–"], ["artists", artists.length]];
+    out.artist.stats=[["plays", fmt(artists.reduce((s: number,x: any)=>s+(P.artist[x.id]||0),0))], ["genre", g[0]||"–"], ["artists", artists.length]];
     out.artist.flavor=quip("artist", [
       `${a.name} has ${fmt(n)} plays on Last.fm. That's not a phase, that's a whole personality.`,
       `${fmt(n)} plays for ${a.name}. Touching grass was an option, and you said no.`,
       `${fmt(n)} plays and counting. ${a.name} isn't your favorite artist, ${a.name} is your entire mood.`,
       `Your ${fmt(n)} plays on ${a.name} say it all: no thoughts, just vibes, zero regrets.`]);
+    out.artist.hp=fmt(n); out.artist.hpLabel="plays";
     out.artist.runners=artists.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.artist[x.id]||0)} plays · ${tags(x.id)[0]||"no tags"}`}));
   }
   if(out.track && tracks[0]){
     const t=tracks[0], lead=t.artists?.[0]?.name||"", n=P.track[t.id]||0;
     const same=tracks.filter((x: any)=>x.artists?.some((z: any)=>z.name===lead)).length;
     out.track.strip=[lead, "All time"].join(" · ");
-    out.track.stats=[["plays", fmt(n)], ["rank", `#1/${tracks.length}`], ["artist songs", same]];
+    out.track.stats=[["plays", fmt(tracks.reduce((s: number,x: any)=>s+(P.track[x.id]||0),0))], ["rank", `#1/${tracks.length}`], ["artist songs", same]];
     out.track.flavor=quip("track", [
       `You played this song ${fmt(n)} times. Your top 50 songs cover ${uniq} artists, so your taste is all over the place, and that's a good thing.`,
       `${fmt(n)} plays on this one. Your top 50 songs come from ${uniq} artists. Your playlist is a whole situation.`,
       `${fmt(n)} replays. This song on repeat, and honestly it is giving main character.`,
       `Your top 50 songs span ${uniq} artists, and this one got ${fmt(n)} plays. You ate, left no crumbs, and then played it again.`]);
+    out.track.hp=fmt(n); out.track.hpLabel="plays";
     out.track.runners=tracks.slice(1,50).map((x: any)=>({id:x.id, main:x.name, sub:`${fmt(P.track[x.id]||0)} plays · ${x.artists?.[0]?.name||""}`}));
   }
   if(out.album && albumList[0]){
     const top=albumList[0], al=top.al, lead=al.artists?.[0]?.name||"", n=P.album[top.key]||0;
     out.album.strip=[lead, "All time"].join(" · ");
-    out.album.stats=[["plays", fmt(n)], ["rank", `#1/${albumList.length}`], ["albums", albumList.length]];
+    out.album.stats=[["plays", fmt(albumList.reduce((s: number,x: any)=>s+(P.album[x.key]||0),0))], ["rank", `#1/${albumList.length}`], ["albums", albumList.length]];
     out.album.flavor=quip("album", [
       `${fmt(n)} plays on ${al.name}, and not one skip. The skip button is lonely and it's your fault.`,
       `${al.name} has ${fmt(n)} plays. Full album listeners only, no shuffle, no mercy.`,
       `${fmt(n)} plays and still no skips on ${al.name}. Commitment is giving.`,
       `${al.name} has ${fmt(n)} plays. The album is the moodboard and you are the aesthetic.`]);
+    out.album.hp=fmt(n); out.album.hpLabel="plays";
     out.album.runners=albumList.slice(1,50).map((x: any)=>({id:x.key, main:x.al.name, sub:`${fmt(P.album[x.key]||0)} plays`}));
   }
 }
@@ -488,7 +491,7 @@ function buildCards(d){
     const pct=tracks.length?Math.round(100*theirs.length/tracks.length):0;
     const s_=n=>n===1?"":"s";
     const atks=artists.slice(1,3).map((x,i0)=>{ const i=i0+1; const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
-      return {name:x.name,dmg:p2(i+1),cost:i===1?2:1,
+      return {name:x.name,dmg:d.lfmPlays?.artist?.[x.id] ? String(d.lfmPlays.artist[x.id]) : p2(i+1),cost:i===1?2:1,
         text: ""}; });
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),`#1 of ${artists.length} artists`,rangeTxt].filter(Boolean).join(" · "),atks,
@@ -510,7 +513,7 @@ function buildCards(d){
     const ageTxt=diff===null?"":diff<0?`${-diff} year${diff<-1?"s":""} older than`:diff>0?`${diff} year${diff>1?"s":""} newer than`:"right at";
     out.track={kind:"track",stage:"Top Song",name:t.name,type,hp:YEAR,img:t.img||t.album?.images?.[0]?.url,
       strip:[(t.artists||[]).map(x=>x.name).join(", "),mmss(t.duration_ms),y].filter(Boolean).join(" · "),hl:!!t.highlight,
-      atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
+      atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:d.lfmPlays?.track?.[x.id] ? String(d.lfmPlays.track[x.id]) : p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["rank",`#1/${tracks.length}`],t.duration_ms?["length",mmss(t.duration_ms)]:["released",y||"–"],[`by ${lead?.name||"artist"}`,same+1]],
       flavor:t.highlight||songQuips(tracks, d.climber)||`Released ${y||"in an unknown year"}${ageTxt?`, ${ageTxt} your top-50 average of ${avgYear}`:""}. Your top 50 spans ${uniqArtists} artists${explicitKnown?`, ${explicitPct}% explicit`:""}.${genre?` Typed by ${lead.name}'s ${genre} genre.`:""}`,
       id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,50).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
@@ -520,7 +523,7 @@ function buildCards(d){
     const al=top.al, lead=al.artists?.[0];
     const {type,genre}=typeFromGenres(genreMap[lead?.id],al.name);
     const y=yr(al.release_date), share=al.total_tracks?Math.round(100*top.hits.length/al.total_tracks):null;
-    const atks=albumList.slice(1,3).map((x,i0)=>({name:x.al.name,dmg:p2(i0+2),cost:i0===0?2:1,
+    const atks=albumList.slice(1,3).map((x,i0)=>({name:x.al.name,dmg:d.lfmPlays?.album?.[x.key] ? String(d.lfmPlays.album[x.key]) : p2(i0+2),cost:i0===0?2:1,
       text:[(x.al.artists||[]).map(a=>a.name).join(", "),yr(x.al.release_date)].filter(Boolean).join(" · ")}));
     // Album facts from the top-50 songs
     const relCount=albumList.length;
@@ -561,7 +564,7 @@ function cardHTML(c){
   const T=TYPES[c.type];
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" data-k="${c.slot!==undefined?c.slot:c.kind}" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
-    <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
+    <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>${esc(c.hpLabel||"HP")}</small>${c.hp}${icon(c.type)}</span></div>
     ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""} role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
       : mode==="lastfm" && c.kind==="album" ? `<div class="art sq name-art" data-upload="${esc(c.id)}" title="Click to upload your own picture" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</div>`
       : `<div class="art${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""}><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
@@ -710,10 +713,14 @@ function showLayout(kind){
 const MB="https://musicbrainz.org/ws/2", CAA="https://coverartarchive.org";
 const mbGet=(path: string)=>fetch(MB+path+"&fmt=json").then(r=>r.ok?r.json():null).catch(()=>null);
 const luceneQ=(s: string)=>String(s).replace(/["\\]/g,"");
+// A picture can be checked by loading it, which works across sites; the JSON listing may be blocked in the browser
+function probeImg(url: string){
+  return new Promise<boolean>(res=>{ const im=new Image(); const t=setTimeout(()=>res(false),6000);
+    im.onload=()=>{ clearTimeout(t); res(true); }; im.onerror=()=>{ clearTimeout(t); res(false); }; im.src=url; });
+}
 async function caaImage(rgid: string){
-  const j=await fetch(`${CAA}/release-group/${rgid}`).then(r=>r.ok?r.json():null).catch(()=>null);
-  const img=j?.images?.find((i: any)=>i.front)||j?.images?.[0];
-  return img ? (img.thumbnails?.large||img.thumbnails?.["500"]||img.image) : null;
+  const url=`${CAA}/release-group/${rgid}/front-500`;
+  return (await probeImg(url)) ? url : null;
 }
 async function coverChoices(kind: string){
   const c=current?.order?.find((x: any)=>x.kind===kind); if(!c) return null;
@@ -750,10 +757,13 @@ function showCoverPicker(itemId: string, found: {url:string,label:string}[]){
   document.body.appendChild(pop);
 }
 async function pickCover(item: string, url: string){
-  // through the server proxy, so the picture can be read when the photo is saved
-  const r=await fetch("/api/cover-image?url="+encodeURIComponent(url)); if(!r.ok) throw new Error("Couldn't load that cover.");
-  const blob=await r.blob();
-  imgOverride[item]=await new Promise<string>((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result)); fr.onerror=()=>rej(new Error("Couldn't read that cover.")); fr.readAsDataURL(blob); });
+  // Preferred: through the server proxy, so the picture is kept with the saved photo.
+  // Fallback: the picture's own address, which still shows on the card.
+  try{
+    const r=await fetch("/api/cover-image?url="+encodeURIComponent(url)); if(!r.ok) throw new Error("no proxy");
+    const blob=await r.blob();
+    imgOverride[item]=await new Promise<string>((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result)); fr.onerror=()=>rej(new Error("read")); fr.readAsDataURL(blob); });
+  }catch{ imgOverride[item]=url; }
 }
 // Last.fm decks: click a card picture to upload your own photo (shrunk to 900px, as in Create your own)
 let photoTarget: string|null=null;
