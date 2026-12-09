@@ -513,7 +513,7 @@ function buildCards(d){
       id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
   }
   if(d.lfmPlays) lastfmCards(d, out, tracks, artists, albumList);
-  for(const k of ["track","album"]) if(out[k] && imgOverride[out[k].id]) out[k].img=imgOverride[out[k].id];
+  for(const k of ["artist","track","album"]) if(out[k] && imgOverride[out[k].id]) out[k].img=imgOverride[out[k].id];
   for(const c of Object.values(out)) c.range=rangeTxt;
   return {cards:out, stats:{tracks:tracks.length, artists:artists.length, releases:albumList.length}};
 }
@@ -532,8 +532,9 @@ function cardHTML(c){
   const cost=n=>Array.from({length:n},(_,i)=>icon(i===0?c.type:"normal",true)).join("");
   return `<article class="card" data-k="${c.slot!==undefined?c.slot:c.kind}" style="--t:${T.c};--tl:${T.l}" aria-label="${esc(c.stage)}: ${esc(c.name)}"><div class="face">
     <div class="top"><span class="stage">${esc(c.stage)}</span><h2 class="name" title="${esc(c.name)}" style="font-size:calc(${nameSize(shortName(c.name))}cqw + 2px + var(--fx,0px))">${esc(shortName(c.name))}</h2><span class="hp"><small>HP</small>${c.hp}${icon(c.type)}</span></div>
-    ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}" role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
-      : `<div class="art${c.kind!=="artist"?" sq":""}"><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
+    ${c.img ? `<div class="art art-fill${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""} role="img" aria-label="${esc(c.name)}" style="--bg:url(&quot;${esc(c.img)}&quot;)"></div>`
+      : mode==="lastfm" && c.kind!=="artist" ? `<div class="art sq name-art" data-upload="${esc(c.id)}" title="Click to upload your own picture" style="font-size:${nameSize(shortName(c.name))}cqw">${esc(shortName(c.name))}</div>`
+      : `<div class="art${c.kind!=="artist"?" sq":""}"${mode==="lastfm"?` data-upload="${esc(c.id)}" title="Click to upload your own picture"`:""}><img src="${placeholderArt(c)}" alt="" style="width:100%;height:100%;display:block"></div>`}
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
@@ -549,8 +550,8 @@ function render(built, who){
   const owner = who ? `${who}${/s$/i.test(who)?"’":"’s"}` : "Your";
   $("#out").innerHTML = `
   <div class="dstage" id="stage" aria-live="polite"></div>
-  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="track">Find cover for song</button><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
-  ${mode==="lastfm" ? `<div class="note cover-note"><p><b>Covers:</b> Last.fm’s API doesn’t provide pictures, so Deck My Wrap adds a cover to your top song and album automatically, from MusicBrainz and the Cover Art Archive. To change one, tap “Find cover for song” or “Find cover for album”, then pick another from the list.</p></div>` : ""}
+  ${mode==="demo" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
+  ${mode==="lastfm" ? `<div class="note cover-note"><p><b>Covers:</b> Last.fm’s API doesn’t provide pictures, so Deck My Wrap adds a cover to your top album automatically, from MusicBrainz and the Cover Art Archive. To change it, tap “Find cover for album” and pick another. Songs and albums without a cover show their name.</p><p><b>Your own pictures:</b> click any picture on the cards to upload your own photo.</p></div>` : ""}
   ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrapped exactly.</p>` : `<p class="disclaimer"><b>Disclaimer:</b> ${svc()}’s API doesn’t provide additional info used in Wrapped data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your ${svc()} Wrapped exactly.</p>`}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrapped? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
   
@@ -706,7 +707,7 @@ async function findCovers(kind: string){ const r=await coverChoices(kind); if(r)
 // Last.fm gives no pictures, so the best match is filled in for the top song and album. Users can change it with Find cover.
 const autoCovered=new Set<string>();
 async function autoCovers(){
-  for(const kind of ["track","album"]){
+  for(const kind of ["album"]){
     const c=current?.order?.find((x: any)=>x.kind===kind); if(!c || imgOverride[c.id] || autoCovered.has(c.id)) continue;
     autoCovered.add(c.id);
     try{ const r=await coverChoices(kind); if(r && r.found[0] && !imgOverride[r.c.id]){ await pickCover(r.c.id, r.found[0].url); rerender(); } }catch{}
@@ -725,8 +726,27 @@ async function pickCover(item: string, url: string){
   const blob=await r.blob();
   imgOverride[item]=await new Promise<string>((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result)); fr.onerror=()=>rej(new Error("Couldn't read that cover.")); fr.readAsDataURL(blob); });
 }
+// Last.fm decks: click a card picture to upload your own photo (shrunk to 900px, as in Create your own)
+let photoTarget: string|null=null;
+function photoInput(){
+  let inp=document.getElementById("lfm-photo") as HTMLInputElement|null;
+  if(!inp){
+    inp=document.createElement("input"); inp.type="file"; inp.accept="image/*"; inp.id="lfm-photo"; inp.hidden=true; document.body.appendChild(inp);
+    inp.addEventListener("change", ()=>{
+      const f=inp.files?.[0]; inp.value=""; const id=photoTarget; if(!f||!id) return;
+      const url=URL.createObjectURL(f), im=new Image();
+      im.onload=()=>{ const s=Math.min(1, 900/Math.max(im.width,im.height)); const cv=document.createElement("canvas");
+        cv.width=Math.round(im.width*s); cv.height=Math.round(im.height*s); cv.getContext("2d")!.drawImage(im,0,0,cv.width,cv.height);
+        imgOverride[id]=cv.toDataURL("image/jpeg",0.9); URL.revokeObjectURL(url); rerender(); };
+      im.src=url;
+    });
+  }
+  return inp;
+}
 document.addEventListener("click", async e=>{
   const t=e.target as HTMLElement;
+  const up=t.closest<HTMLElement>("[data-upload]");
+  if(up && mode==="lastfm"){ photoTarget=up.dataset.upload||null; photoInput().click(); return; }
   const cb=t.closest<HTMLElement>("[data-cover]");
   if(cb){ cb.setAttribute("aria-busy","true"); try{ await findCovers(cb.dataset.cover); }catch{ showErr("Couldn't look up covers right now."); } finally{ cb.removeAttribute("aria-busy"); } return; }
   if(t.closest("[data-cover-close]")){ document.querySelector(".cover-pop")?.remove(); return; }

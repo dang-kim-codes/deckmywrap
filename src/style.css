@@ -273,3 +273,7 @@ section h2{font-size:28px}
 .cover-opt span{display:block}
 .cover-note{max-width:640px;margin:14px auto 0;text-align:center}
 .cover-note p{margin:0;font-size:16px}
+.name-art{display:flex;align-items:center;justify-content:center;text-align:center;padding:4cqw;font:800 1em/1.1 Rubik,system-ui,sans-serif;color:#fff;background:var(--t);overflow-wrap:anywhere;cursor:pointer;line-height:1.1}
+.art[data-upload]{cursor:pointer}
+#lfm-range-row .bgrp{flex-wrap:wrap !important;gap:6px}
+.bar #lfm-range-row .bgrp button{white-space:normal;flex:0 1 auto;min-height:34px;text-align:center}
