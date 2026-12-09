@@ -13,20 +13,16 @@
 <main id="top">
   <section class="intro" id="signin">
     <h1>Your year in music, as a battle deck</h1>
-    <div class="note cover-note" id="cover-note" hidden>
-      <p><b>Pictures</b></p>
-      <ol>
-        <li>Last.fm’s API doesn’t provide pictures, so your top album gets a cover automatically from MusicBrainz and the Cover Art Archive.</li>
-        <li>To use your own picture, click the picture on any card and choose a photo.</li>
-        <li>Songs, artists and albums without a picture show their name.</li>
-      </ol>
+    <div class="acct" id="acct" hidden>
+      <span class="av" id="av"></span>
+      <p><span id="acct-src">Example deck</span> <b id="who"></b></p>
+      <button id="logout" type="button">Sign out</button>
     </div>
     <p>Deck My Wrap turns your own top artist, top song and top album into battle cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
     <div class="signin">
       <div class="sp-col">
       <button class="sso-btn" id="login" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#06210f"/><path d="M6.5 9.2c3.8-1.2 8-.9 11.2 1M7.2 12.3c3.1-.9 6.4-.6 9.1.9M7.9 15.2c2.4-.6 4.9-.4 7 .7" stroke="#1db954" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
-        <span id="login-label">Continue with Spotify</span>
+        <span id="login-label">Continue with</span><img class="sp-logo" src="./spotify-logo-white.svg" alt="Spotify" width="82" height="22">
       </button>
       <p class="spotify-note" id="spotify-note">Spotify limits its API and can't be used by the public anymore. If you want access, send me your Spotify email. It's only used to add you to my developer account.</p>
       </div>
@@ -59,10 +55,14 @@
   <hr>
 
   <section id="deck">
-    <div class="acct" id="acct" hidden>
-      <span class="av" id="av"></span>
-      <p><span id="acct-src">Example deck</span> <b id="who"></b></p>
-      <button id="logout" type="button">Sign out</button>
+    <p class="note sp-note" id="sp-note" hidden>Music data from <img class="sp-logo-inline" src="./spotify-logo-black.svg" alt="Spotify" width="73" height="20">. To disconnect, click Sign out here, then remove Deck My Wrap at <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a>.</p>
+    <div class="note cover-note" id="cover-note" hidden>
+      <p><b>Pictures</b></p>
+      <ol>
+        <li>Last.fm’s API doesn’t provide pictures, so your top album gets a cover automatically from MusicBrainz and the Cover Art Archive.</li>
+        <li>To use your own picture, click the picture on any card and choose a photo.</li>
+        <li>Songs, artists and albums without a picture show their name.</li>
+      </ol>
     </div>
     <div class="bar" id="bar" hidden>
       <div class="brow" id="range-row" role="group" aria-labelledby="lbl-range">
@@ -115,7 +115,7 @@
     <ul class="legend" id="legend"></ul>
   </section>
 </main>
-<footer class="foot-note"><p>Something broken? Message <a href="https://www.instagram.com/kimdangerouss/" target="_blank" rel="noopener"><b>@kimdangerouss</b></a></p></footer>
+<footer class="foot-note"><p>Something broken? Message <a href="https://www.instagram.com/kimdangerouss/" target="_blank" rel="noopener"><b>@kimdangerouss</b></a> · <a href="./privacy.html">Privacy policy</a></p></footer>
 
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>

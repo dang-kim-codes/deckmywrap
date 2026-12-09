@@ -24,7 +24,7 @@ nav{background:var(--char);color:#fff;position:sticky;top:0;z-index:10}
 .links{display:flex;gap:18px;flex-wrap:wrap}.links a{color:#bdbdbd;text-decoration:none}.links a:hover{color:#fff}
 .acct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 14px}
 .acct p{margin:0;font:500 18px Rubik,system-ui,sans-serif;color:var(--grey)}
-.av{width:34px;height:34px;border-radius:50%;background:var(--sp) center/cover;display:grid;place-items:center;font:800 15px Rubik,system-ui,sans-serif;color:#06210f;flex:none}
+.av{width:34px;height:34px;border-radius:50%;background:var(--mute) center/cover;display:grid;place-items:center;font:800 15px Rubik,system-ui,sans-serif;color:#06210f;flex:none}
 .acct b{color:var(--char);font-weight:800}
 .acct button{background:none;color:var(--blue);min-height:44px;font:500 16px "Roboto Condensed",system-ui,sans-serif;padding:0 4px;text-decoration:underline}
 
@@ -126,7 +126,6 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .art.sq{aspect-ratio:1/1}
 /* Whole image shown, no cropping: the sharp image sits on top of a blurred copy that fills any leftover space */
 .art.art-fill{background:none;position:relative;isolation:isolate}
-.art.art-fill::before{content:"";position:absolute;inset:-8%;background:var(--bg) center/cover no-repeat;filter:blur(12px);opacity:.6;z-index:-1}
 .art.art-fill::after{content:"";position:absolute;inset:0;background:var(--bg) center/contain no-repeat;z-index:0}
 .strip{font:italic 700 calc(2.8cqw + 2px + var(--fx,0px)) "Roboto Condensed",system-ui,sans-serif;text-align:center;background:linear-gradient(90deg,#c7ccd1,#f4f6f7,#c7ccd1);border-radius:1cqw;padding:.5cqw 2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-1cqw}
 .atk{display:grid;grid-template-columns:auto 1fr auto;gap:0 2cqw;align-items:center;padding:.8cqw 0}
@@ -277,3 +276,20 @@ section h2{font-size:28px}
 .art[data-upload]{cursor:pointer}
 #lfm-range-row .bgrp{flex-wrap:wrap !important;gap:6px}
 .bar #lfm-range-row .bgrp button{white-space:normal;flex:0 1 auto;min-height:34px;text-align:center}
+
+/* Spotify button: black background with the white logo, as Spotify's design guidelines require (green is only for black or white backgrounds) */
+#login.sso-btn{background:#000;color:#fff}
+#login.sso-btn:hover{background:#1a1a1a}
+
+/* Spotify artwork: shown whole (no blur, no crop), with rounded corners: 4px on small screens, 8px on large */
+.art{border-radius:4px;overflow:hidden}
+@media (min-width:900px){.art{border-radius:8px}}
+.art.art-fill::after{background-size:contain}
+.sp-link{color:inherit;text-decoration:none}
+.sp-link:hover{text-decoration:underline}
+.sp-note{max-width:640px;margin:14px 0 0;font-size:16px;text-align:left}
+/* Spotify logo: full logo (icon + wordmark), white on the black button, black on light backgrounds */
+.sp-logo{display:block;height:22px;width:auto;flex:none}
+.sp-logo-inline{height:20px;width:auto;vertical-align:-5px}
+.art-link{display:block;color:inherit;text-decoration:none}
+.art-link:focus-visible{outline:3px solid var(--blue)}
