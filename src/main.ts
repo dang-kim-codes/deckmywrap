@@ -211,13 +211,39 @@ async function loadSpotify(token, range){
     spotify_top_artists_6_months:(A2.items||[]).map((a,i)=>`${i+1}. ${a.name}`),
     deck_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${(score.get(a.id)||0).toFixed(2)})`)};
   const affRank=Object.fromEntries((A.items||[]).map((x,i)=>[x.id,i+1]));
-  return {affRank, uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc]))};
+  return {affRank, uid:me.id, user:me.display_name||me.id||"Spotify listener", avatar:me.images?.[0]?.url||"", artists, tracks, top100:ranked.slice(0,100).map(x=>x.t), allTracks:ranked.map(x=>x.t), albumScore, climber, genreMap, range, trackScore:Object.fromEntries(ranked.map(x=>[x.t.id,x.sc])), jokeIdx:nextJoke(ARTIST_JOKES.length)};
 }
 
 // ---------- Last.fm data (through api/lastfm-data.js, which holds the key) ----------
 const lfm = (params: Record<string,string>) => fetch("/api/lastfm-data?"+new URLSearchParams(params)).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===404) throw new Error("Last.fm data needs the live site. This page can’t reach the server that fetches it."); if(!r.ok||j.error) throw new Error(j.error||("Last.fm error "+r.status)); return j; });
 const lfmList = (j: any, key: string, inner: string) => { const x=j?.[key]?.[inner]; return Array.isArray(x)?x:(x?[x]:[]); };
 // Picks one of the four lines per card, never the same line as the last visit
+// Funny one-liners for the top song and top album cards, picked with the same per-visit index as the artist jokes.
+const TRACK_JOKES: ((n: string)=>string)[] = [
+  n=>`${n} is so catchy, your neighbours have it stuck in their heads too.`,
+  n=>`${n} has been on repeat so often, it's basically your ringtone now.`,
+  n=>`${n} is the song you swear you only play "for the vibe."`,
+  n=>`${n} got more replays than your favourite hoodie.`,
+  n=>`${n} is the reason your shuffle button has been quiet all year.`,
+  n=>`${n} has been playing so much, your Wi-Fi bill is starting to feel it.`,
+];
+const ALBUM_JOKES: ((n: string)=>string)[] = [
+  n=>`${n} is the album you say you only listen to front to back. You don't.`,
+  n=>`${n} got so much play, the cover is starting to feel like family.`,
+  n=>`${n} is your go-to album for every mood, including "I should be sleeping."`,
+  n=>`${n} has more replays than your favourite comfort show.`,
+  n=>`${n} is in heavy rotation, and your friends have heard it through your speakers.`,
+  n=>`${n} is in heavy rotation. Your playlist would like a break.`,
+];
+// Picks a top-artist joke that differs from the one shown on the last visit.
+function nextJoke(n: number){
+  let prev=-1;
+  try{ prev=Number(localStorage.getItem("ec_joke")); }catch{}
+  let i=Math.floor(Math.random()*n);
+  if(i===prev) i=(i+1+Math.floor(Math.random()*(n-1)))%n;
+  try{ localStorage.setItem("ec_joke", String(i)); }catch{}
+  return i;
+}
 function nextQuips(){
   let prev: Record<string,number> = {};
   try{ prev = JSON.parse(localStorage.getItem("ec_quip")||"{}") || {}; }catch{}
@@ -364,7 +390,7 @@ async function loadApple(userToken: string){
   (window as any).__appleDebug={plays:plays.length, distinct_songs:tScore.size,
     top_artists:artists.slice(0,15).map((a,i)=>`${i+1}. ${a.name} (${score.get(a.id)} plays): ${a.genres.join(", ")||"no genres"}`),
     top_songs:tracks.slice(0,15).map((t,i)=>`${i+1}. ${t.name} — ${t.artists[0].name} (${ranked[i].sc} plays)`)};
-  return {affRank:{}, uid:"apple", user:"Apple Music listener", avatar:"", artists, tracks, top100:tracks, allTracks:ranked.map(x=>x.t), albumScore, extraAlbums:[], climber:null, genreMap, range:"recent", apple:true};
+  return {affRank:{}, uid:"apple", user:"Apple Music listener", avatar:"", artists, tracks, top100:tracks, allTracks:ranked.map(x=>x.t), albumScore, extraAlbums:[], climber:null, genreMap, range:"recent", apple:true, jokeIdx:nextJoke(ARTIST_JOKES.length)};
 }
 
 // ---------- data → cards ----------
@@ -451,6 +477,15 @@ function lastfmCards(d: any, out: any, tracks: any[], artists: any[], albumList:
 }
 // Covers picked with "Find cover", by item id (song or album). Kept in memory for this visit.
 let imgOverride: Record<string,string>={};
+// Funny one-liners for the top artist card. One is picked per artist, so each artist gets the same joke every time.
+const ARTIST_JOKES: ((n: string)=>string)[] = [
+  n=>`${n} is in your top artists. Your playlist did all the work and didn't even ask for credit.`,
+  n=>`${n} is your number one. Your friends are still waiting for you to explain why.`,
+  n=>`${n} made the list. Somewhere, a shuffle button is very disappointed.`,
+  n=>`${n} is your top artist. Your phone's storage is fine, but your heart is full.`,
+  n=>`${n} ranks high on your list. Your mom says it's the only thing you ever play.`,
+  n=>`${n} is on top of your list. Your skip button has never been so lonely.`,
+];
 function buildCards(d){
   const {artists,tracks,genreMap,range,albumPick}=d;
   const top100=d.top100||tracks;
@@ -492,9 +527,7 @@ function buildCards(d){
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,url:a.external_urls?.spotify,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),rangeTxt].filter(Boolean).join(" · "),atks,
       stats:[["genre",genre?cap(genre):(a.genres||[])[0]?cap(a.genres[0]):"–"]],
-      flavor: a.followers?.total!=null
-        ? `${a.name} has ${a.followers.total.toLocaleString("en-US")} followers on Spotify.`
-        : `${a.name} is one of your top artists on Spotify.`,
+      flavor: ARTIST_JOKES[d.jokeIdx??0](a.name),
       id:a.id,top1:(a.genres||[])[0]||"",runners:artists.slice(1,50).map(x=>({id:x.id,main:x.name,sub:(x.genres||[])[0]||""})),num:1,total:artists.length};
   }
   const t=tracks[0];
@@ -509,7 +542,7 @@ function buildCards(d){
       strip:[(t.artists||[]).map(x=>x.name).join(", "),mmss(t.duration_ms),y].filter(Boolean).join(" · "),hl:!!t.highlight,
       atks:tracks.slice(1,3).map((x,i0)=>({name:x.name,dmg:d.lfmPlays?.track?.[x.id] ? String(d.lfmPlays.track[x.id]) : p2(i0+2),cost:i0===0?2:1,text:[(x.artists||[]).map(a=>a.name).join(", "),x.album?.name].filter(Boolean).join(" · ")})),
       stats:[["NO.",`${String(1).padStart(3,"0")}/${String(tracks.length).padStart(3,"0")}`],["LEN",t.duration_ms?mmss(t.duration_ms):"–"],["RELEASED",y||"–"]],
-      flavor:t.highlight||`${t.name} is by ${lead?.name||"an unknown artist"}${y?`, released in ${y}`:""}${t.duration_ms?`, and runs ${mmss(t.duration_ms)}`:""}.`,
+      flavor:TRACK_JOKES[(d.jokeIdx??0)%TRACK_JOKES.length](t.name),
       id:t.id,top1:t.artists?.[0]?.name||"",runners:tracks.slice(1,50).map(x=>({id:x.id,main:x.name,sub:x.artists?.[0]?.name||""})),num:1,total:tracks.length};
   }
   const top=albumList[0];
@@ -530,7 +563,7 @@ function buildCards(d){
     const facts=[`${al.name} was released in ${y||"an unknown year"}${al.total_tracks?` and has ${al.total_tracks} tracks`:""}.`];
     out.album={kind:"album",stage:"Top Album",name:al.name,url:al.external_urls?.spotify,type,hp:YEAR,img:al.images?.[0]?.url,
       strip:[(al.artists||[]).map(x=>x.name).join(", "),al.album_type==="ep"?"EP":cap(al.album_type||"album"),y].filter(Boolean).join(" · "),atks,hl:!!al.highlight,stats:[["tracks",al.total_tracks??"–"],["released",y||"–"],["type",al.album_type==="ep"?"EP":cap(al.album_type||"album")]],
-      flavor:al.highlight||facts.join(" "),
+      flavor:ALBUM_JOKES[(d.jokeIdx??0)%ALBUM_JOKES.length](al.name),
       id:top.key,top1:top.hits.length?`${top.hits.length} track${top.hits.length>1?"s":""}`:"",runners:albumList.slice(1,50).map(x=>({id:x.key,main:x.al.name,sub:x.hits.length?`${x.hits.length} track${x.hits.length>1?"s":""}`:""})),num:1,total:albumList.length};
   }
   if(d.lfmPlays) lastfmCards(d, out, tracks, artists, albumList);
@@ -567,7 +600,7 @@ function cardHTML(c){
     <div class="strip">${esc(cap(c.type))} type · ${esc(c.strip)}</div>
     ${c.atks.map(a=>`<div class="atk"><span class="cost">${cost(a.cost)}</span><h3 title="${esc(a.name)}">${esc(shortName(a.name))}</h3><span class="dmg">${a.dmg}</span><p>${esc(a.text)}</p></div>`).join("")}
     <div class="stats">${c.stats.map(([k,v])=>`<div><span class="sk">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
-    ${c.flavor?`<div class="flavor">${c.hl?"<b>★ Highlight:</b> ":""}${esc(c.flavor)}</div>`:""}
+    ${c.flavor?`<div class="flavor">${c.hl?"<b>★</b> ":""}${esc(c.flavor)}</div>`:""}
     <div class="foot"><span>Deck My Wrap · ${YEAR}</span><span>${esc(SITE_LABEL)}</span></div>
   </div></article>`;
 }
@@ -631,8 +664,13 @@ function paintBg(ctx,W,H){
   ctx.fillRect(0,0,W,H);
 }
 function isDarkBg(){ if(bgChoice==="auto"||bgChoice==="transparent") return false; const n=parseInt(bgChoice.slice(1),16); return (0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))<140; }
+// Multi-word names wrap onto up to two lines. A single long word can't wrap, so its font shrinks until it fits the card.
 function fitNames(root: ParentNode){
-  // Names wrap onto up to two lines, so no shrinking is needed here
+  root.querySelectorAll<HTMLElement>(".name").forEach(el=>{
+    if(/\s/.test((el.textContent||"").trim())) return;
+    let fs=parseFloat(getComputedStyle(el).fontSize);
+    while(el.scrollWidth>el.clientWidth+1 && fs>8){ fs-=1; el.style.fontSize=fs+"px"; }
+  });
 }
 async function renderExport(kind: string, only?: any){
   if(!current || !window.html2canvas) return null;
@@ -672,13 +710,13 @@ document.addEventListener("click", e=>{
   else runDownload("each", b, c);
 });
 const KIND={artist:"artist",track:"song",album:"album"};
-const SIZES={portrait:[1080,1350],strip:[1472,800],even:[1520,760],fan:[1454,787],story:[1080,1920]};
+const SIZES={portrait:[1080,1350],strip:[1472,880],even:[1520,760],fan:[1454,787],story:[1080,1920]};
 const LAYOUT={portrait:["Stacked","stacked"],strip:["Lined up","lined-up"],even:["Same size","same-size"],fan:["Fanned","fanned"]};
 let lastKind="strip";
 function fitStage(){
   const st=$("#stage"); if(!st || !st.firstElementChild) return;
   const [W,H]=SIZES[lastKind], avail=$("#out").clientWidth;
-  const k=Math.min(avail/W, (innerHeight*0.82)/H, 1);
+  const k=Math.min(avail/W, (innerHeight*0.95)/H, 1);
   st.style.width=Math.floor(W*k)+"px"; st.style.height=Math.floor(H*k)+"px"; st.firstElementChild.style.transform=`scale(${k})`;
   st.style.borderRadius="10px";
   st.style.background = mode==="demo" ? "transparent" : bgChoice==="transparent" ? "repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/20px 20px"
@@ -1013,7 +1051,7 @@ async function show(scroll=true){
   showErr("");
   if(mode==="custom"){
     $("#range-row").hidden=true; $("#lfm-range-row").hidden=true; $("#cover-note").hidden=true; $("#disclaimer").hidden=true;
-    BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in");
+    BAR.hidden=false; BAR.classList.remove("demo"); $("#signin").classList.add("in"); $("#signin").classList.add("custom");
     $("#acct").hidden=false; $("#acct-src").textContent="Your own deck"; $("#who").textContent=""; $("#example-line").hidden=true;
     $("#logout").hidden=false; $("#logout").textContent="Back";
     renderCustom(); return;
@@ -1021,7 +1059,7 @@ async function show(scroll=true){
   $("#logout").textContent="Sign out"; restoreBar();
   if(mode==="lastfm" && !LASTFM_PERIODS.includes(range)) range="overall";
   if(mode!=="lastfm" && LASTFM_PERIODS.includes(range) && !["short_term","medium_term","long_term"].includes(range)) range="long_term";
-  BAR.hidden=false; BAR.classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm"||mode==="apple");
+  BAR.hidden=false; BAR.classList.toggle("demo", mode==="demo"); $("#signin").classList.toggle("in", mode==="spotify"||mode==="lastfm"||mode==="apple"); $("#signin").classList.toggle("custom", mode==="custom");
   document.querySelectorAll<HTMLElement>("#bar [data-r]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===range)));
   // Set the time range rows before loading, so they don't blink out on each click
   $("#range-row").hidden = mode==="apple" || mode==="lastfm";
