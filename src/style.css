@@ -80,7 +80,7 @@ ol.steps{padding-left:20px}ol.steps li{margin:4px 0}
 .star{font:italic 900 clamp(20px,2.6vw,30px)/1 Rubik,system-ui,sans-serif;color:#fff;-webkit-text-stroke:1px #6b4a08;background:linear-gradient(180deg,#f8d867,#d99a17);padding:6px 14px;border-radius:8px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- the card ---------- */
-.card{--t:#a4acaf;--tl:#e9ebec;--ti:#fff;width:100%;aspect-ratio:5/7.6;border-radius:4.5cqw;padding:3.2cqw;background:var(--gold);box-shadow:0 14px 30px rgba(0,0,0,.35);container-type:inline-size;position:relative}
+.card{--t:#a4acaf;--tl:#e9ebec;--ti:#fff;width:100%;aspect-ratio:5/8;border-radius:4.5cqw;padding:3.2cqw;background:var(--gold);box-shadow:0 14px 30px rgba(0,0,0,.35);container-type:inline-size;position:relative}
 .slot{container-type:inline-size}
 .face{height:100%;border-radius:2.2cqw;padding:3cqw 3.6cqw;display:flex;flex-direction:column;gap:1.6cqw;position:relative;overflow:hidden;background:linear-gradient(160deg,var(--tl) 0%,#fff 48%,var(--tl) 100%)}
 .exporting .card{border-radius:16px;padding:12px}.exporting .face{border-radius:8px}.exporting .art{border:6px solid #b9bec3;border-image:none}

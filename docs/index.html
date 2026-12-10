@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deck My Wrap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:ital,wght@0,400;0,700;0,800;1,400;1,700;1,800&family=Rubik:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
+
+  <script type="module" crossorigin src="./assets/index-DcPmyZNc.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-LmQ_2lPU.css">
+</head>
+<body>
+
+<main id="top">
+  <section class="intro" id="signin">
+    <h1>Your year in music, as a battle deck</h1>
+    <div class="acct" id="acct" hidden>
+      <span class="av" id="av"></span>
+      <p><span id="acct-src">Example deck</span> <b id="who"></b></p>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+    <p>Deck My Wrap turns your own top artist, top song and top album into battle cards: the genre of each #1 sets its type, and every number comes from your listening.</p>
+    <hr class="intro-divider">
+    <p class="disclaimer" id="disclaimer" hidden></p>
+    <div class="signin">
+      <div class="sp-col">
+      <button class="sso-btn" id="login" type="button">
+        <span id="login-label">Continue with</span><img class="sp-logo" src="./spotify-logo-white.svg" alt="Spotify" width="82" height="22">
+      </button>
+      <p class="spotify-note" id="spotify-note">Spotify limits its API and can't be used by the public anymore. If you want access, send me your Spotify email. It's only used to add you to my developer account.</p>
+      </div>
+      <div class="lfm-col">
+      <button class="sso-btn lfm-btn" id="lastfm-login" type="button">
+        <span id="lastfm-label">Continue with Last.fm</span>
+      </button>
+
+      <details class="lfm-help">
+        <summary>How to set up Last.fm</summary>
+        <ol>
+          <li>Create a free Last.fm account at last.fm, or log in to an existing one.</li>
+          <li>Connect Spotify to Last.fm: open Settings, then Applications, and choose Spotify. Last.fm needs this to record what you play.</li>
+          <li>Play some music on Spotify. Last.fm only counts plays after they're recorded, so new accounts may need a few days of listening before the deck has much to show.</li>
+          <li>Check your privacy settings so your listening history isn't hidden, then click Continue with Last.fm here.</li>
+        </ol>
+      </details>
+      </div>
+      <div class="apple-col">
+        <button class="sso-btn apple-btn" id="apple-login" type="button">
+          <span id="apple-label">Continue with Apple Music</span>
+        </button>
+        <p class="apple-note">Shows your recent plays only, since Apple doesn’t share play counts or top lists.</p>
+      </div>
+    </div>
+    <button class="sso-btn create-btn" id="create-own" type="button">Create your own</button>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <hr>
+
+  <section id="deck">
+    <div class="note cover-note" id="cover-note" hidden>
+      <p><b>Pictures</b></p>
+      <ol>
+        <li>Last.fm’s API doesn’t provide pictures, so your top album gets a cover automatically from MusicBrainz and the Cover Art Archive.</li>
+        <li>To use your own picture, click the picture on any card and choose a photo.</li>
+        <li>Songs, artists and albums without a picture show their name.</li>
+      </ol>
+    </div>
+    <p class="example-line" id="example-line" hidden>Example deck: <b id="example-who"></b></p>
+    <div class="bar" id="bar" hidden>
+      <div class="brow" id="range-row" role="group" aria-labelledby="lbl-range">
+        <span class="blabel" id="lbl-range">Time range</span>
+        <div class="bgrp">
+          <button type="button" data-r="long_term" aria-pressed="true">2026</button>
+          <button type="button" data-r="short_term" aria-pressed="false">Last 4 weeks</button>
+          <button type="button" data-r="medium_term" aria-pressed="false">Last 6 months</button>
+        </div>
+      </div>
+      <div class="brow" id="lfm-range-row" role="group" aria-labelledby="lbl-lfm-range" hidden>
+        <span class="blabel" id="lbl-lfm-range">Time range</span>
+        <div class="bgrp">
+          <button type="button" data-r="overall" aria-pressed="true">All time</button>
+          <button type="button" data-r="12month" aria-pressed="false">Last 12 months</button>
+          <button type="button" data-r="6month" aria-pressed="false">Last 6 months</button>
+          <button type="button" data-r="3month" aria-pressed="false">Last 3 months</button>
+          <button type="button" data-r="1month" aria-pressed="false">Last month</button>
+          <button type="button" data-r="7day" aria-pressed="false">Last 7 days</button>
+        </div>
+      </div>
+      <div class="brow dl" role="group" aria-labelledby="lbl-layout">
+        <span class="blabel" id="lbl-layout">Layout</span>
+        <div class="bgrp">
+          <div class="lay">
+            <button type="button" data-pv="strip" aria-pressed="true">Lined up</button>
+            <button type="button" data-pv="portrait" aria-pressed="false">Stacked</button>
+            <button type="button" data-pv="fan" aria-pressed="false">Fanned</button>
+          </div>
+          <button type="button" class="dlbtn" id="open-dl">Download deck</button>
+        </div>
+      </div>
+      <div class="brow" role="group" aria-labelledby="lbl-bg">
+        <span class="blabel" id="lbl-bg">Background</span>
+        <div class="bgrp swatches">
+          <button type="button" data-bg="auto" aria-pressed="true" aria-label="Auto: top artist's type color"><i style="background:linear-gradient(135deg,#fdb9e9,#fff,#53a4cf)"></i>Auto</button>
+          <button type="button" data-bg="#ffffff" aria-pressed="false"><i style="background:#ffffff"></i>White</button>
+          <label class="custom"><input type="color" id="bg-custom" value="#ffe08a" aria-label="Custom background color"><span>Custom</span></label>
+        </div>
+      </div>
+    </div>
+    <div id="out"></div>
+  </section>
+
+  <hr>
+
+  <section id="types">
+    <h2>How types are picked</h2>
+    <p class="note" id="types-note">The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.</p>
+    <ul class="legend" id="legend"></ul>
+  </section>
+</main>
+<footer class="foot-note"><p>Something broken? Message <a href="https://www.instagram.com/kimdangerouss/" target="_blank" rel="noopener"><b>@kimdangerouss</b></a> · <a href="./privacy.html">Privacy policy</a></p></footer>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+</body>
+</html>
+

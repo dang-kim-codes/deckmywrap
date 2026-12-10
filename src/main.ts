@@ -486,12 +486,12 @@ function buildCards(d){
     const feats=theirs.filter(x=>x.t.artists?.[0]?.id!==a.id).length;
     const pct=tracks.length?Math.round(100*theirs.length/tracks.length):0;
     const s_=n=>n===1?"":"s";
-    const atks=artists.slice(1,3).map((x,i0)=>{ const i=i0+1; const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
+    const atks=artists.slice(1,5).map((x,i0)=>{ const i=i0+1; const songs=tracks.map((t,k)=>({t,k})).filter(o=>o.t.artists?.some(z=>z.id===x.id));
       return {name:x.name,dmg:d.lfmPlays?.artist?.[x.id] ? String(d.lfmPlays.artist[x.id]) : p2(i+1),cost:i===1?2:1,
         text: ""}; });
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,url:a.external_urls?.spotify,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),rangeTxt].filter(Boolean).join(" · "),atks,
-      stats:[["followers",a.followers?.total!=null?a.followers.total.toLocaleString("en-US"):"–"],["genre",genre?cap(genre):(a.genres||[])[0]?cap(a.genres[0]):"–"],["type",cap(type)]],
+      stats:[["followers",a.followers?.total!=null?a.followers.total.toLocaleString("en-US"):"–"],["popularity",a.popularity!=null?`${a.popularity}/100`:"–"],["genre",genre?cap(genre):(a.genres||[])[0]?cap(a.genres[0]):"–"]],
       flavor: a.followers?.total!=null
         ? `${a.name} has ${a.followers.total.toLocaleString("en-US")} followers on Spotify.`
         : `${a.name} is one of your top artists on Spotify.`,
