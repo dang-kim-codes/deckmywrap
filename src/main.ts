@@ -491,7 +491,7 @@ function buildCards(d){
         text: ""}; });
     out.artist={kind:"artist",stage:"Top Artist",name:a.name,url:a.external_urls?.spotify,type,hp:YEAR,img:a.images?.[0]?.url,fit:a.fit,hl:!!a.highlight,
       strip:[genre&&cap(genre),rangeTxt].filter(Boolean).join(" · "),atks,
-      stats:[["followers",a.followers?.total!=null?a.followers.total.toLocaleString("en-US"):"–"],["popularity",a.popularity!=null?`${a.popularity}/100`:"–"],["genre",genre?cap(genre):(a.genres||[])[0]?cap(a.genres[0]):"–"]],
+      stats:[["genre",genre?cap(genre):(a.genres||[])[0]?cap(a.genres[0]):"–"]],
       flavor: a.followers?.total!=null
         ? `${a.name} has ${a.followers.total.toLocaleString("en-US")} followers on Spotify.`
         : `${a.name} is one of your top artists on Spotify.`,

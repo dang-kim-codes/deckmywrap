@@ -297,3 +297,7 @@ section h2{font-size:28px}
 /* Divider between the title and description, and the sign-in buttons (hidden once signed in) */
 .intro-divider{border:0;border-top:1px solid var(--line);margin:18px 0}
 .example-line{margin:0 0 10px;font-size:16px;color:var(--grey)}
+
+/* Top artist card: shorter artwork, single stat */
+.card[data-k="artist"] .art:not(.sq){aspect-ratio:4/3}
+.card[data-k="artist"] .stats{grid-template-columns:1fr}
