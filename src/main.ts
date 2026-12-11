@@ -205,7 +205,11 @@ async function loadSpotify(token, range){
   }
   // Top artist's best-known song and newest release, from Spotify's own artist endpoints.
   if(artists[0]){
-    try{ const tt=await api(token,`/artists/${artists[0].id}/top-tracks?market=from_token`); const t0=tt.tracks?.[0]; if(t0) artists[0]={...artists[0], topSong:t0.name}; }catch{}
+    let topName="";
+    try{ const tt=await api(token,`/artists/${artists[0].id}/top-tracks?market=from_token`); topName=tt.tracks?.[0]?.name||""; }catch{}
+    // If Spotify's artist top tracks are unavailable, fall back to this artist's song from the listener's own top tracks.
+    if(!topName){ const own=tracks.find(t=>t.artists?.some((x: any)=>x.id===artists[0].id)); topName=own?.name||""; }
+    if(topName) artists[0]={...artists[0], topSong:topName};
     try{ const al=await api(token,`/artists/${artists[0].id}/albums?include_groups=album,single&limit=1`); const L=al.items?.[0]; if(L) artists[0]={...artists[0], latest:{name:L.name, year:yr(L.release_date)}}; }catch{}
   }
   const genreMap=Object.fromEntries(artists.map(a=>[a.id,a.genres||[]]));
@@ -625,7 +629,6 @@ function render(built, who){
   ${mode==="demo" || mode==="lastfm" || mode==="spotify" ? "" : `<div class="cover-row"><button type="button" class="btn-line" data-cover="album">Find cover for album</button></div>`}
   ${mode==="demo" || mode==="lastfm" ? "" : mode==="apple" ? `<p class="disclaimer"><b>Disclaimer:</b> Apple Music only shares your recent plays, so these cards are estimated from those plays. They may not match your Wrap exactly.</p>` : ""}
   ${mode==="demo" ? "" : noPins() ? "" : `<p class="note pick-note">Not matching your Wrap? Tap names in order to set your #1, #2 and #3. Tap again to unpin.</p>
-  ${mode==="spotify" ? `<p class="note sp-note">Music data from <img class="sp-logo-inline" src="./spotify-logo-black.svg" alt="Spotify" width="73" height="20">. To disconnect, click Sign out here, then remove Deck My Wrap at <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a>.</p>` : ""}
   
   <div class="cols">${order.map((c,i)=>`<div class="tile"><h3>${icon(c.type,false).replace('class="ico"','class="ico" style="width:22px;height:22px"')}Top ${KIND[c.kind]}s</h3>
     <ol start="${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+1}">${pageItems(c.kind,[{id:c.id,main:c.name,sub:c.top1||""},...c.runners]).map((r,j)=>`<li><span class="rk">${clampPage(c.kind,c.runners.length+1)*LIST_PAGE+j+1}.</span><div>${noPins() ? `<span>${esc(r.main)}</span>` : `<button type="button" class="pick" data-pk="${c.kind}" data-id="${esc(r.id)}" title="${esc(r.main)}"${(picks[c.kind]||[]).includes(r.id)?` data-pin="${(picks[c.kind]||[]).indexOf(r.id)+1}"`:""}>${esc(r.main)}</button>`}${(picks[c.kind]||[]).includes(r.id)?`<b class="pin">#${(picks[c.kind]||[]).indexOf(r.id)+1}</b>`:""}${r.sub?`<span>· ${esc(r.sub)}</span>`:""}</div></li>`).join("")}</ol>${pager(c.kind,c.runners.length+1)}
@@ -720,7 +723,7 @@ document.addEventListener("click", e=>{
   else runDownload("each", b, c);
 });
 const KIND={artist:"artist",track:"song",album:"album"};
-const SIZES={portrait:[1080,1350],strip:[1472,880],even:[1520,760],fan:[1454,787],story:[1080,1920]};
+const SIZES={portrait:[1080,1350],strip:[1472,880],even:[1520,760],fan:[1454,880],story:[1080,1920]};
 const LAYOUT={portrait:["Stacked","stacked"],strip:["Lined up","lined-up"],even:["Same size","same-size"],fan:["Fanned","fanned"]};
 let lastKind="strip";
 function fitStage(){
@@ -1057,6 +1060,7 @@ function setSpotifyDisclaimer(){
   const txt = mode==="spotify" ? `<b>Disclaimer:</b> Spotify’s API doesn’t provide additional info used in Wrap data, so these cards are estimated from your top songs and artists over rolling time windows. They may not match your Spotify Wrap exactly.` : "";
   el.innerHTML=txt; el.hidden=!txt;
 }
+const SP_NOTE=`<p class="note sp-note">Music data from <img class="sp-logo-inline" src="./spotify-logo-black.svg" alt="Spotify" width="73" height="20">. To disconnect, click Sign out here, then remove Deck My Wrap at <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a>.</p>`;
 async function show(scroll=true){
   showErr("");
   if(mode==="custom"){
@@ -1085,7 +1089,8 @@ async function show(scroll=true){
     if(mode==="lastfm") autoCovers();
     showDebug();
     // Signed-in decks show the account under the title; the example deck shows its name above the time range instead
-    $("#acct").hidden = mode==="demo"; $("#who").textContent=d.user;
+    $("#acct").hidden = mode==="demo";
+    $("#sp-top").hidden = mode!=="spotify"; $("#sp-top").innerHTML = SP_NOTE; $("#who").textContent=d.user;
     $("#example-line").hidden = mode!=="demo"; $("#example-who").textContent=d.user;
     $("#acct-src").textContent = mode==="demo" ? "Example deck:" : "Signed in as";
     $("#types-note").textContent = mode==="apple" ? "The first genre Apple Music lists for the #1 item’s artist is matched against these keywords. If Apple Music returns no genre, the name decides." : mode==="lastfm" ? "The first tag Last.fm lists for the #1 item’s artist is matched against these keywords. If Last.fm returns no tags, the name decides." : "The first genre Spotify lists for the #1 item’s artist is matched against these keywords. If Spotify returns no genre, the name decides.";
