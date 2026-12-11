@@ -300,6 +300,8 @@ section h2{font-size:28px}
 
 /* Top artist card: shorter artwork, single stat */
 .card[data-k="artist"] .art:not(.sq){aspect-ratio:3/2}
-.card[data-k="artist"] .stats{grid-template-columns:1fr}
 .intro.custom .intro-divider{display:none}
 .intro.custom .acct{justify-content:center;text-align:center}
+.art.sq{aspect-ratio:6/5}
+.card[data-k="artist"] .stats div{min-width:0}
+.card[data-k="artist"] .stats b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
